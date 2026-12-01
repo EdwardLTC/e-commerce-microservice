@@ -1,15 +1,19 @@
 defmodule ChatRealtime.Application do
   @moduledoc """
   The ChatRealtime application module is responsible for starting and supervising the application's processes. It defines the
-  supervision tree, which includes the PubSub system, Finch HTTP client, Kafka producer, and the Phoenix endpoint. This module ensures that all necessary components are started and monitored for fault tolerance.
+  supervision tree, which includes PubSub, the writer's gRPC connection, the Kafka producer, and the Phoenix endpoint. This module ensures that all necessary components are started and monitored for fault tolerance.
   """
   use Application
 
   @impl true
   def start(_type, _args) do
+    writer_address =
+      Application.get_env(:chat_realtime, :message_writer_grpc_address, "localhost:50051")
+
     children = [
       {Phoenix.PubSub, name: ChatRealtime.PubSub},
-      {Finch, name: ChatRealtime.Finch},
+      {GRPC.Client.Connection,
+       target: writer_address, name: ChatRealtime.MessageWriterConnection},
       ChatRealtime.KafkaProducer,
       ChatRealtime.MembershipCache,
       ChatRealtime.Presence,

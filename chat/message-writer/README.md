@@ -11,18 +11,20 @@ Messages are decoded from Avro using the shared schema at repository root `.avro
 - `CHAT_MESSAGES_GROUP_ID`: consumer group, default `chat-message-writer`
 - `CASSANDRA_CONTACT_POINTS`: comma-separated Cassandra hosts, default `localhost:9042`
 - `CASSANDRA_KEYSPACE`: Cassandra keyspace, default `chat`
-- `VALIDATOR_ADDR`: HTTP address for the room resolver API, default `0.0.0.0:8080`
+- `GRPC_ADDR`: gRPC listen address, default `0.0.0.0:50051`
 
-The configured keyspace must exist before startup. The consumer creates the `chat_messages`, `chat_rooms_by_pair`, and `chat_rooms_by_id` tables in that keyspace if they do not exist.
+The configured keyspace must exist before startup. The writer creates the message, room, room-history, and user-block tables in that keyspace if they do not exist.
 
-## Room management API
+## gRPC API
 
-The writer exposes a small HTTP API used by `phoenix-chat`:
+The writer exposes the `chat.v1.ChatService` defined in `.proto/Chat.proto`, which Phoenix uses for room and user operations:
 
-- `POST /v1/rooms/resolve` with `{ "user_id": "...", "peer_user_id": "..." }`
-  - finds an existing room for the two users, or creates one if it does not exist
-  - returns `{ "room_id": "...", "created": true|false }`
-- `POST /v1/rooms/validate` with `{ "room_id": "...", "user_id": "..." }`
-  - validates that the room exists and the user belongs to it
+- `ResolveRoom` finds or creates a room and returns its members.
+- `ValidateRoom` checks membership and returns the room members; non-members receive `PERMISSION_DENIED`.
+- `GetMessageHistory` returns newest-first history with a cursor, enforces membership, and accepts limits from 1 to 100 (default 50).
+- `BlockUser` and `UnblockUser` persist or remove a directed user block.
+- `IsBlocked` checks both directions and reports whether the users are blocked.
 
-The room tables are stored in Cassandra so room ids are durable and can be reused later.
+The service listens on `GRPC_ADDR` (default `0.0.0.0:50051`). The shared protobuf schema is the source of truth for both Go and Elixir clients.
+
+Room, message history, and block data are stored in Cassandra. Message history uses a room-partitioned table with a `(sent_at, message_id)` cursor for stable pagination.

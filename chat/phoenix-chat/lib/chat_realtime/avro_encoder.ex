@@ -19,11 +19,11 @@ defmodule ChatRealtime.AvroEncoder do
       "client_message_id" => message.client_message_id
     }
 
-    Avrora.encode(payload, schema_name: @schema_name)
+    Avrora.encode_plain(payload, schema_name: @schema_name)
   end
 
   @spec decode(binary()) :: {:ok, map()} | {:error, term()}
   def decode(binary) do
-    Avrora.decode(binary, schema_name: @schema_name)
+    Avrora.decode_plain(binary, schema_name: @schema_name)
   end
 end

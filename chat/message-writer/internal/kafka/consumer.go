@@ -1,6 +1,7 @@
 package kafka
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -16,14 +17,15 @@ import (
 
 const chatMessageSentSchema = `{
   "type": "record",
-  "name": "ChatMessageSent",
-  "namespace": "com.example.chat",
+  "name": "Message",
+  "namespace": "io.chatrealtime",
   "fields": [
 	{ "name": "message_id", "type": "string" },
 	{ "name": "room_id", "type": "string" },
 	{ "name": "sender_id", "type": "string" },
 	{ "name": "body", "type": "string" },
-	{ "name": "sent_at", "type": "string" }
+	{ "name": "sent_at", "type": "string" },
+	{ "name": "client_message_id", "type": ["null", "string"], "default": null }
   ]
 }`
 
@@ -108,7 +110,7 @@ func (c *Consumer) handleFetches(ctx context.Context, fetches kgo.Fetches) error
 }
 
 func (c *Consumer) decodeMessage(value []byte) (db.Message, error) {
-	native, _, err := c.codec.NativeFromBinary(value)
+	native, err := c.decodeAvro(value)
 	if err != nil {
 		return db.Message{}, err
 	}
@@ -140,4 +142,37 @@ func (c *Consumer) decodeMessage(value []byte) (db.Message, error) {
 		Body:      body,
 		SentAt:    sentAt,
 	}, nil
+}
+
+func (c *Consumer) decodeAvro(value []byte) (interface{}, error) {
+	if !bytes.HasPrefix(value, []byte("Obj\x01")) {
+		native, _, err := c.codec.NativeFromBinary(value)
+		return native, err
+	}
+
+	reader, err := goavro.NewOCFReader(bytes.NewReader(value))
+	if err != nil {
+		return nil, err
+	}
+
+	if !reader.Scan() {
+		if err := reader.Err(); err != nil {
+			return nil, err
+		}
+		return nil, errors.New("avro container contains no records")
+	}
+
+	native, err := reader.Read()
+	if err != nil {
+		return nil, err
+	}
+
+	if reader.Scan() {
+		return nil, errors.New("avro container contains multiple records in one Kafka value")
+	}
+	if err := reader.Err(); err != nil {
+		return nil, err
+	}
+
+	return native, nil
 }

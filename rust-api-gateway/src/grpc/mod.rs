@@ -32,12 +32,9 @@ macro_rules! grpc_call_with_retry {
             Ok(__resp) => Ok(__resp),
 
             Err(__status) => {
-                if matches!(
-                    __status.code(),
-                    tonic::Code::Unavailable
-                ) {
+                if matches!(__status.code(), tonic::Code::Unavailable) {
                     ::tracing::warn!(
-                        "{} service call failed, attempting reconnection: {}",
+                        "{} service call failed, attempting re-connection: {}",
                         $service_name,
                         __status
                     );

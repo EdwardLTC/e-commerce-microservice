@@ -44,6 +44,7 @@
         .status { font-size: 12px; padding: 2px 8px; border-radius: 20px; display: inline-block; }
         .status.online { background: #143a24; color: #4ade80; }
         .status.offline { background: #3a1414; color: #f87171; }
+        .status.connecting { background: #3a3214; color: #facc15; }
         #log {
             background: #0a0b0e;
             border: 1px solid #262b36;
@@ -75,19 +76,20 @@
         <button id="connectBtn" onclick="toggleConnection()">Connect</button>
         <span id="connStatus" class="status offline">offline</span>
     </div>
-    <small>Sửa URL nếu backend chạy port khác. Đang gửi param <code>?user_id=&lt;userId&gt;</code> theo UserSocket hiện tại (auth thật thì thêm field token khi bật lại issuer verify).</small>
+    <small>Sửa URL nếu backend chạy port khác. Đang gửi param <code>?user_id=&lt;userId&gt;</code> theo UserSocket hiện tại (auth thật thì thêm field token khi bật lại issuer verify). Phoenix heartbeat and automatic reconnect are enabled.</small>
 </div>
 
 <div class="panel">
     <div class="row">
-        <input id="roomId" class="requires-conn" value="room_abc" placeholder="room_id" style="max-width:200px" disabled />
-        <button class="requires-conn" onclick="joinRoom()" disabled>Join rooms:&lt;room_id&gt;</button>
+        <input id="peerUserId" class="requires-conn" placeholder="User ID to chat with" disabled />
+        <button id="openChatBtn" class="requires-conn" onclick="openChat()" disabled>Start chat</button>
     </div>
+    <small id="roomStatus" style="display:block; min-height:16px; color:#6b7280;">Connect, enter another user ID, then start a chat.</small>
     <div class="row">
-        <input id="msgContent" class="requires-conn" placeholder="Nội dung tin nhắn..."
+        <input id="msgContent" class="requires-room" placeholder="Nội dung tin nhắn..."
                oninput="handleTypingInput()"
                onkeydown="if(event.key==='Enter') sendMessage()" disabled />
-        <button class="requires-conn" onclick="sendMessage()" disabled>Gửi</button>
+        <button class="requires-room" onclick="sendMessage()" disabled>Gửi</button>
     </div>
     <small id="typingIndicator" style="display:block; min-height: 16px; color: #6b7280;"></small>
 </div>
@@ -102,7 +104,24 @@
 <script>
     let ws = null;
     let ref = 0;
+    let shouldStayConnected = false;
+    let reconnectAttempts = 0;
+    let reconnectTimer = null;
+    let heartbeatTimer = null;
+    let heartbeatTimeoutTimer = null;
+    let heartbeatRef = null;
+    let stableConnectionTimer = null;
     let joinRefs = {}; // topic -> join_ref
+    let joinedTopics = {};
+    let pendingActions = {};
+    let userChannelTopic = null;
+    let activeRoomId = null;
+    let activeRoomTopic = null;
+    let activePeerUserId = null;
+    let roomJoinPending = false;
+    const HEARTBEAT_INTERVAL_MS = 25_000;
+    const HEARTBEAT_TIMEOUT_MS = 10_000;
+    const RECONNECT_MAX_MS = 30_000;
 
     // Nếu file được serve từ chính Phoenix (http://host:port/test_client.html),
     // tự suy ra ws URL cùng host/port. Nếu mở file:// (standalone) thì fallback localhost:4001.
@@ -141,102 +160,301 @@
       return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
     }
 
-    function setStatus(online) {
+    function setStatus(online, label = online ? 'online' : 'offline') {
       const statusEl = document.getElementById('connStatus');
-      statusEl.textContent = online ? 'online' : 'offline';
-      statusEl.className = 'status ' + (online ? 'online' : 'offline');
+      statusEl.textContent = label;
+      statusEl.className = 'status ' + (online ? 'online' :
+        (label === 'connecting' || label === 'reconnecting' ? 'connecting' : 'offline'));
 
       const connectBtn = document.getElementById('connectBtn');
-      connectBtn.textContent = online ? 'Disconnect' : 'Connect';
-      connectBtn.className = online ? 'secondary' : '';
+      connectBtn.textContent = shouldStayConnected ? 'Disconnect' : 'Connect';
+      connectBtn.className = shouldStayConnected ? 'secondary' : '';
 
-      document.getElementById('wsUrl').disabled = online;
-      document.getElementById('userId').disabled = online;
+      document.getElementById('wsUrl').disabled = shouldStayConnected;
+      document.getElementById('userId').disabled = shouldStayConnected;
 
       document.querySelectorAll('.requires-conn').forEach(el => {
         el.disabled = !online;
       });
+      updateChatControls();
+    }
+
+    function updateChatControls() {
+      const connected = ws && ws.readyState === WebSocket.OPEN;
+      const userChannelReady = userChannelTopic && joinedTopics[userChannelTopic];
+      const roomReady = connected && activeRoomTopic && joinedTopics[activeRoomTopic];
+
+      document.getElementById('openChatBtn').disabled =
+        !connected || !userChannelReady || roomJoinPending;
+      document.querySelectorAll('.requires-room').forEach(el => {
+        el.disabled = !roomReady;
+      });
     }
 
     function toggleConnection() {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.close();
-      } else {
-        connectSocket();
+      if (shouldStayConnected) {
+        disconnectSocket();
+        return;
       }
+
+      shouldStayConnected = true;
+      reconnectAttempts = 0;
+      setStatus(false, 'connecting');
+      connectSocket();
+    }
+
+    function disconnectSocket() {
+      shouldStayConnected = false;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      stopHeartbeat();
+      clearTimeout(stableConnectionTimer);
+      stableConnectionTimer = null;
+
+      if (ws && ws.readyState !== WebSocket.CLOSED) {
+        ws.close(1000, 'client disconnect');
+      }
+      setStatus(false, 'offline');
     }
 
     function connectSocket() {
+      if (!shouldStayConnected || (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN))) {
+        return;
+      }
+
       const baseUrl = document.getElementById('wsUrl').value;
       const userId = document.getElementById('userId').value;
-      const url = `${baseUrl}?user_id=${encodeURIComponent(userId)}&vsn=2.0.0`;
+      let connection;
 
-      ws = new WebSocket(url);
+      try {
+        const url = new URL(baseUrl);
+        url.searchParams.set('user_id', userId);
+        url.searchParams.set('vsn', '2.0.0');
+        connection = new WebSocket(url.toString());
+      } catch (error) {
+        ws = null;
+        log('msg-err', 'socket', `Could not connect: ${error.message}`);
+        scheduleReconnect();
+        return;
+      }
 
-      ws.onopen = () => {
+      ws = connection;
+      setStatus(false, reconnectAttempts ? 'reconnecting' : 'connecting');
+
+      connection.onopen = () => {
+        if (ws !== connection || !shouldStayConnected) {
+          connection.close();
+          return;
+        }
+
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        clearTimeout(stableConnectionTimer);
+        stableConnectionTimer = setTimeout(() => {
+          if (ws === connection) reconnectAttempts = 0;
+        }, 30_000);
+
         setStatus(true);
         log('msg-sys', 'socket', `Connected as ${userId}`);
+        startHeartbeat(connection);
         joinUserChannel();
       };
 
-      ws.onclose = () => {
-        setStatus(false);
+      connection.onclose = (event) => {
+        if (ws !== connection) return;
+
+        stopHeartbeat();
+        clearTimeout(stableConnectionTimer);
+        stableConnectionTimer = null;
+        ws = null;
         joinRefs = {};
-        log('msg-sys', 'socket', 'Disconnected');
+        joinedTopics = {};
+        pendingActions = {};
+        userChannelTopic = null;
+        activeRoomTopic = null;
+        roomJoinPending = false;
+        isTyping = false;
+        clearTimeout(typingTimer);
+        document.getElementById('typingIndicator').textContent = '';
+
+        const closeDetails = `code=${event.code}, reason=${event.reason || '(none)'}, clean=${event.wasClean}`;
+        if (shouldStayConnected) {
+          document.getElementById('roomStatus').textContent = 'Connection lost. Reconnecting…';
+          setStatus(false, 'reconnecting');
+          log('msg-err', 'socket', `Connection closed (${closeDetails})`);
+          scheduleReconnect();
+        } else {
+          document.getElementById('roomStatus').textContent = 'Disconnected';
+          setStatus(false, 'offline');
+          log('msg-sys', 'socket', `Disconnected (${closeDetails})`);
+        }
       };
 
-      ws.onerror = (e) => {
+      connection.onerror = () => {
         log('msg-err', 'error', 'WebSocket error — check URL/port/CORS, xem console (F12) để biết chi tiết');
       };
 
-      ws.onmessage = (event) => {
-        const [joinRef, msgRef, topic, evt, payload] = JSON.parse(event.data);
-        handleIncoming(topic, evt, payload);
+      connection.onmessage = (event) => {
+        if (ws !== connection) return;
+
+        let frame;
+        try {
+          frame = JSON.parse(event.data);
+        } catch (_error) {
+          log('msg-err', 'socket', 'Received an invalid Phoenix frame');
+          return;
+        }
+        if (!Array.isArray(frame) || frame.length !== 5) {
+          log('msg-err', 'socket', 'Received an unexpected Phoenix frame');
+          return;
+        }
+
+        const [joinRef, msgRef, topic, evt, payload] = frame;
+        handleIncoming(joinRef, msgRef, topic, evt, payload);
       };
+    }
+
+    function scheduleReconnect() {
+      if (!shouldStayConnected || reconnectTimer) return;
+
+      reconnectAttempts += 1;
+      const baseDelay = Math.min(1000 * (2 ** (reconnectAttempts - 1)), RECONNECT_MAX_MS);
+      const delay = Math.min(RECONNECT_MAX_MS, Math.round(baseDelay * (0.8 + Math.random() * 0.4)));
+      setStatus(false, 'reconnecting');
+      log('msg-sys', 'socket', `Reconnecting in ${Math.ceil(delay / 1000)}s (attempt ${reconnectAttempts})`);
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connectSocket();
+      }, delay);
+    }
+
+    function startHeartbeat(connection) {
+      stopHeartbeat();
+      heartbeatTimer = setInterval(() => sendHeartbeat(connection), HEARTBEAT_INTERVAL_MS);
+    }
+
+    function stopHeartbeat() {
+      clearInterval(heartbeatTimer);
+      clearTimeout(heartbeatTimeoutTimer);
+      heartbeatTimer = null;
+      heartbeatTimeoutTimer = null;
+      heartbeatRef = null;
+    }
+
+    function sendHeartbeat(connection) {
+      if (ws !== connection || connection.readyState !== WebSocket.OPEN || heartbeatRef !== null) return;
+
+      const currentRef = nextRef();
+      heartbeatRef = currentRef;
+      connection.send(JSON.stringify([null, currentRef, 'phoenix', 'heartbeat', {}]));
+      heartbeatTimeoutTimer = setTimeout(() => {
+        if (ws === connection && heartbeatRef === currentRef) {
+          log('msg-err', 'heartbeat', 'No heartbeat reply; closing socket to reconnect');
+          connection.close(4000, 'heartbeat timeout');
+        }
+      }, HEARTBEAT_TIMEOUT_MS);
     }
 
     function push(topic, event, payload) {
       if (!ws || ws.readyState !== WebSocket.OPEN) {
         log('msg-err', 'error', 'Chưa connect socket');
-        return;
+        return null;
+      }
+      if (!joinedTopics[topic]) {
+        log('msg-err', 'error', `Not joined to ${topic}`);
+        return null;
       }
       const joinRef = joinRefs[topic] ?? null;
       const r = nextRef();
       const frame = [joinRef, r, topic, event, payload];
       ws.send(JSON.stringify(frame));
       log('msg-out', `→ ${event}`, `${topic} :: ${JSON.stringify(payload)}`);
+      return r;
     }
 
     function joinUserChannel() {
       const userId = document.getElementById('userId').value;
       const topic = `users:${userId}`;
       const r = nextRef();
-      joinRefs[topic] = r;
+      userChannelTopic = topic;
+      pendingActions[r] = { type: 'join-user', topic, joinRef: r };
       ws.send(JSON.stringify([r, r, topic, "phx_join", {}]));
       log('msg-out', 'join', topic);
+      updateChatControls();
     }
 
-    function joinRoom() {
-      const roomId = document.getElementById('roomId').value;
+    function openChat() {
+      const peerUserId = document.getElementById('peerUserId').value.trim();
+      const userId = document.getElementById('userId').value.trim();
+      if (!peerUserId) {
+        log('msg-err', 'error', 'Enter the other user ID first');
+        return;
+      }
+      if (peerUserId === userId) {
+        log('msg-err', 'error', 'You cannot start a chat with yourself');
+        return;
+      }
+
+      requestRoomForPeer(peerUserId);
+    }
+
+    function requestRoomForPeer(peerUserId) {
+      activePeerUserId = peerUserId;
+      activeRoomId = null;
+      activeRoomTopic = null;
+      roomJoinPending = true;
+      document.getElementById('roomStatus').textContent = `Finding chat with ${peerUserId}…`;
+      const r = push(userChannelTopic, 'room:open', { peer_user_id: peerUserId });
+      if (r) {
+        pendingActions[r] = { type: 'open-room', peerUserId };
+      } else {
+        activePeerUserId = null;
+        roomJoinPending = false;
+      }
+      updateChatControls();
+    }
+
+    function joinRoom(roomId) {
       const topic = `rooms:${roomId}`;
+      if (joinedTopics[topic]) {
+        activeRoomId = roomId;
+        activeRoomTopic = topic;
+        roomJoinPending = false;
+        document.getElementById('roomStatus').textContent = `Chat room: ${roomId}`;
+        updateChatControls();
+        requestHistory();
+        return;
+      }
+
       const r = nextRef();
-      joinRefs[topic] = r;
+      activeRoomId = roomId;
+      activeRoomTopic = topic;
+      roomJoinPending = true;
+      pendingActions[r] = { type: 'join-room', topic, roomId, joinRef: r };
+      document.getElementById('roomStatus').textContent = `Joining chat ${roomId}…`;
+      updateChatControls();
       ws.send(JSON.stringify([r, r, topic, "phx_join", {}]));
       log('msg-out', 'join', topic);
     }
 
     function sendTyping(isStart) {
-      const roomId = document.getElementById('roomId').value;
-      push(`rooms:${roomId}`, isStart ? "typing:start" : "typing:stop", {});
+      if (!activeRoomTopic) return;
+      push(activeRoomTopic, isStart ? "typing:start" : "typing:stop", {});
     }
 
     function sendMessage() {
-      const roomId = document.getElementById('roomId').value;
       const content = document.getElementById('msgContent').value;
       if (!content) return;
+      if (!activeRoomTopic || !joinedTopics[activeRoomTopic]) return;
       stopTypingNow();
-      push(`rooms:${roomId}`, "message:send", { content });
+      push(activeRoomTopic, "message:send", { content });
       document.getElementById('msgContent').value = '';
+    }
+
+    function requestHistory() {
+      if (activeRoomTopic && joinedTopics[activeRoomTopic]) {
+        push(activeRoomTopic, 'message:history', { limit: 50 });
+      }
     }
 
     let isTyping = false;
@@ -263,10 +481,26 @@
       }
     }
 
-    function handleIncoming(topic, evt, payload) {
+    function handleIncoming(joinRef, msgRef, topic, evt, payload) {
       if (evt === "phx_reply") {
+        if (topic === 'phoenix' && msgRef === heartbeatRef) {
+          clearTimeout(heartbeatTimeoutTimer);
+          heartbeatTimeoutTimer = null;
+          heartbeatRef = null;
+          if (payload.status !== 'ok' && ws) {
+            log('msg-err', 'heartbeat', `Heartbeat rejected: ${JSON.stringify(payload.response)}`);
+            ws.close(4000, 'heartbeat rejected');
+          }
+          return;
+        }
+
         const cls = payload.status === "ok" ? 'msg-in' : 'msg-err';
         log(cls, `reply:${payload.status}`, `${topic} :: ${JSON.stringify(payload.response)}`);
+        const action = pendingActions[msgRef];
+        if (action) {
+          delete pendingActions[msgRef];
+          handleActionReply(action, payload);
+        }
         return;
       }
       if (evt === "message:new") {
@@ -294,6 +528,73 @@
         return;
       }
       log('msg-in', evt, `${topic} :: ${JSON.stringify(payload)}`);
+    }
+
+    function handleActionReply(action, reply) {
+      if (reply.status !== 'ok') {
+        if (action.type === 'join-room') {
+          roomJoinPending = false;
+          activeRoomId = null;
+          activeRoomTopic = null;
+          activePeerUserId = null;
+          document.getElementById('roomStatus').textContent =
+            `Could not join chat: ${JSON.stringify(reply.response)}`;
+        } else if (action.type === 'open-room') {
+          roomJoinPending = false;
+          activeRoomId = null;
+          activeRoomTopic = null;
+          activePeerUserId = null;
+          document.getElementById('roomStatus').textContent =
+            `Could not start chat: ${JSON.stringify(reply.response)}`;
+        } else if (action.type === 'join-user') {
+          document.getElementById('roomStatus').textContent =
+            `Could not join your user channel: ${JSON.stringify(reply.response)}`;
+        }
+        updateChatControls();
+        return;
+      }
+
+      if (action.type === 'join-user') {
+        joinRefs[action.topic] = action.joinRef;
+        joinedTopics[action.topic] = true;
+        if (activeRoomId) {
+          joinRoom(activeRoomId);
+        } else if (activePeerUserId) {
+          requestRoomForPeer(activePeerUserId);
+        } else {
+          document.getElementById('roomStatus').textContent =
+            'Connected. Enter another user ID and start a chat.';
+        }
+        updateChatControls();
+        return;
+      }
+
+      if (action.type === 'open-room') {
+        const roomId = reply.response && reply.response.room_id;
+        if (typeof roomId !== 'string' || !roomId) {
+          roomJoinPending = false;
+          activeRoomId = null;
+          activeRoomTopic = null;
+          activePeerUserId = null;
+          document.getElementById('roomStatus').textContent =
+            'Could not start chat: room ID was missing from the server response.';
+          updateChatControls();
+          return;
+        }
+        joinRoom(roomId);
+        return;
+      }
+
+      if (action.type === 'join-room') {
+        joinRefs[action.topic] = action.joinRef;
+        joinedTopics[action.topic] = true;
+        activeRoomId = action.roomId;
+        activeRoomTopic = action.topic;
+        roomJoinPending = false;
+        document.getElementById('roomStatus').textContent = `Chat room: ${action.roomId}`;
+        updateChatControls();
+        requestHistory();
+      }
     }
 </script>
 

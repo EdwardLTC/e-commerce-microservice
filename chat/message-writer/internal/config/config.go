@@ -6,12 +6,12 @@ import (
 )
 
 type Config struct {
-	Brokers               []string
-	Topic                 string
-	GroupID               string
+	Brokers                []string
+	Topic                  string
+	GroupID                string
 	CassandraContactPoints []string
-	CassandraKeyspace     string
-	ValidatorAddr         string
+	CassandraKeyspace      string
+	GRPCAddr               string
 }
 
 func Load() Config {
@@ -19,9 +19,9 @@ func Load() Config {
 		Brokers:                []string{env("KAFKA_BROKERS", "localhost:9092")},
 		Topic:                  env("CHAT_MESSAGES_TOPIC", "chat.messages.v1"),
 		GroupID:                env("CHAT_MESSAGES_GROUP_ID", "chat-message-writer"),
-		CassandraContactPoints: splitEnv("CASSANDRA_CONTACT_POINTS", "localhost:9042"),
+		CassandraContactPoints: splitEnv("CASSANDRA_CONTACT_POINTS", "127.0.0.1:9042"),
 		CassandraKeyspace:      env("CASSANDRA_KEYSPACE", "chat"),
-		ValidatorAddr:          env("VALIDATOR_ADDR", "0.0.0.0:8080"),
+		GRPCAddr:               env("GRPC_ADDR", "0.0.0.0:50051"),
 	}
 }
 

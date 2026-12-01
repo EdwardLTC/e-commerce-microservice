@@ -6,8 +6,6 @@ defmodule ChatRealtime.KafkaProducer do
 
   require Logger
 
-  alias ChatRealtime.Avro.ChatMessageSent
-
   @client_id :chat_realtime_kafka_client
 
   @spec start_link(any()) :: :ignore | {:error, any()} | {:ok, pid()}

@@ -6,10 +6,10 @@ import (
 	"os/signal"
 	"syscall"
 
+	"chat-message-writer/internal/api"
 	"chat-message-writer/internal/config"
 	"chat-message-writer/internal/db"
 	chatkafka "chat-message-writer/internal/kafka"
-	"chat-message-writer/internal/api"
 )
 
 func main() {
@@ -34,10 +34,10 @@ func main() {
 	}
 	defer consumer.Close()
 
-	// start validator http server
+	// Start the room and block management gRPC server.
 	go func() {
-		if err := api.Start(ctx, cfg.ValidatorAddr, store); err != nil {
-			log.Fatalf("validator server: %v", err)
+		if err := api.Start(ctx, cfg.GRPCAddr, store); err != nil {
+			log.Fatalf("chat gRPC server: %v", err)
 		}
 	}()
 

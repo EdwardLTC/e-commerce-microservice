@@ -20,11 +20,7 @@ pub async fn get_current_user(
     State(state): State<AppState>,
     AuthenticatedUser(claims): AuthenticatedUser,
 ) -> Result<(StatusCode, Json<UserProfileResponse>), AppError> {
-    let user = state
-        .user_client
-        .get_user_by_id(&claims.id)
-        .await
-        .map_err(|e| AppError::Internal(format!("User service error: {}", e)))?;
+    let user = state.user_client.get_user_by_id(&claims.id).await?;
 
     Ok((
         StatusCode::OK,
@@ -54,11 +50,7 @@ pub async fn get_user_by_id(
     _auth: AuthenticatedUser,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<UserProfileResponse>), AppError> {
-    let user = state
-        .user_client
-        .get_user_by_id(&id)
-        .await
-        .map_err(|e| AppError::Internal(format!("User service error: {}", e)))?;
+    let user = state.user_client.get_user_by_id(&id).await?;
 
     Ok((
         StatusCode::OK,

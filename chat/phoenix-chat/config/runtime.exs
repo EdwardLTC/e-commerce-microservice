@@ -11,4 +11,8 @@ if config_env() == :prod do
   config :chat_realtime, :kafka,
     brokers: System.get_env("KAFKA_BROKERS", "kafka:9092"),
     topic: System.get_env("CHAT_MESSAGES_TOPIC", "chat.messages.v1")
+
+  config :chat_realtime,
+         :message_writer_grpc_address,
+         System.get_env("MESSAGE_WRITER_GRPC_ADDRESS", "message-writer:50051")
 end

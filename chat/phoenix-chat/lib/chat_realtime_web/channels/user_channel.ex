@@ -6,7 +6,6 @@ defmodule ChatRealtimeWeb.UserChannel do
   use Phoenix.Channel
 
   alias ChatRealtime.{
-    BlockCache,
     KafkaProducer,
     MembershipCache,
     Message,
@@ -29,22 +28,24 @@ defmodule ChatRealtimeWeb.UserChannel do
 
   @impl true
   def join("rooms:" <> room_id, _payload, socket) do
-    after_join(room_id, socket)
-    #    user_id = socket.assigns.user_id
-    #
-    #    if MembershipCache.member?(room_id, user_id) do
-    #      after_join(room_id, socket)
-    #    else
-    #      # cache miss -> fallback validate qua service, rồi populate lại cache
-    #      case RoomValidator.validate_room(room_id, user_id) do
-    #        {:ok, member_ids} ->
-    #          MembershipCache.put_members(room_id, member_ids)
-    #          after_join(room_id, socket)
-    #
-    #        {:error, _reason} ->
-    #          {:error, %{reason: "forbidden"}}
-    #      end
-    #    end
+    user_id = socket.assigns.user_id
+
+    if MembershipCache.member?(room_id, user_id) do
+      after_join(room_id, socket)
+    else
+      case RoomValidator.validate_room(room_id, user_id) do
+        {:ok, members} ->
+          if user_id in members do
+            MembershipCache.put_members(room_id, members)
+            after_join(room_id, socket)
+          else
+            {:error, %{reason: "forbidden"}}
+          end
+
+        {:error, _reason} ->
+          {:error, %{reason: "forbidden"}}
+      end
+    end
   end
 
   defp after_join(room_id, socket) do
@@ -65,20 +66,79 @@ defmodule ChatRealtimeWeb.UserChannel do
   # ---------- SEND MESSAGE ----------
 
   @impl true
-  def handle_in("message:send", payload, socket) do
+  def handle_in("room:open", %{"peer_user_id" => peer_user_id}, socket) do
+    user_id = socket.assigns.user_id
+
+    with :ok <- validate_peer(user_id, peer_user_id),
+         {:ok, false} <- RoomValidator.blocked?(user_id, peer_user_id),
+         {:ok, %{"room_id" => room_id, "members" => members}}
+         when is_binary(room_id) and is_list(members) <-
+           RoomValidator.resolve_room(user_id, peer_user_id) do
+      MembershipCache.put_members(room_id, members)
+      {:reply, {:ok, %{room_id: room_id, topic: "rooms:#{room_id}"}}, socket}
+    else
+      {:ok, true} -> {:reply, {:error, %{reason: "blocked"}}, socket}
+      {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
+      _ -> {:reply, {:error, %{reason: "invalid_room_response"}}, socket}
+    end
+  end
+
+  def handle_in("room:open", _payload, socket) do
+    {:reply, {:error, %{reason: "invalid_peer_user_id"}}, socket}
+  end
+
+  @impl true
+  def handle_in("user:block", %{"blocked_user_id" => blocked_user_id}, socket) do
+    update_block(:block, blocked_user_id, socket)
+  end
+
+  def handle_in("user:unblock", %{"blocked_user_id" => blocked_user_id}, socket) do
+    update_block(:unblock, blocked_user_id, socket)
+  end
+
+  def handle_in("user:block", _payload, socket) do
+    {:reply, {:error, %{reason: "invalid_blocked_user_id"}}, socket}
+  end
+
+  def handle_in("user:unblock", _payload, socket) do
+    {:reply, {:error, %{reason: "invalid_blocked_user_id"}}, socket}
+  end
+
+  @impl true
+  def handle_in("message:history", payload, socket) when is_map(payload) do
+    room_id = socket.assigns[:room_id]
+
+    with room_id when is_binary(room_id) <- room_id,
+         :ok <- validate_history_request(payload),
+         {:ok, history} <-
+           RoomValidator.message_history(room_id, socket.assigns.user_id, payload) do
+      {:reply, {:ok, history}, socket}
+    else
+      nil -> {:reply, {:error, %{reason: "room_not_joined"}}, socket}
+      {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
+      _ -> {:reply, {:error, %{reason: "invalid_history_request"}}, socket}
+    end
+  end
+
+  def handle_in("message:history", _payload, socket) do
+    {:reply, {:error, %{reason: "invalid_history_request"}}, socket}
+  end
+
+  @impl true
+  def handle_in("message:send", payload, socket) when is_map(payload) do
     case socket.assigns[:room_id] do
       nil ->
         {:reply, {:error, %{reason: "room_not_joined"}}, socket}
 
       room_id ->
         sender_id = socket.assigns.user_id
-        payload = payload |> Map.put("sender_id", sender_id) |> Map.put_new("room_id", room_id)
+        payload = payload |> Map.put("sender_id", sender_id) |> Map.put("room_id", room_id)
 
         with :ok <- check_not_blocked(room_id, sender_id),
              {:ok, message} <- Message.build(payload),
-             :ok <- deliver(message, socket),
              {:ok, encoded} <- ChatRealtime.AvroEncoder.encode(message),
              :ok <- KafkaProducer.publish_message(encoded, room_id) do
+          deliver(message, socket)
           notify_recipients(message, socket)
           {:reply, {:ok, %{message: message, persistence: "queued"}}, socket}
         else
@@ -86,6 +146,10 @@ defmodule ChatRealtimeWeb.UserChannel do
             {:reply, {:error, %{reason: inspect(reason)}}, socket}
         end
     end
+  end
+
+  def handle_in("message:send", _payload, socket) do
+    {:reply, {:error, %{reason: "invalid_payload"}}, socket}
   end
 
   @impl true
@@ -112,14 +176,57 @@ defmodule ChatRealtimeWeb.UserChannel do
 
   # ---------- INTERNAL ----------
 
-  @spec check_not_blocked(String.t(), String.t()) :: :ok | {:error, :blocked}
+  @spec check_not_blocked(String.t(), String.t()) :: :ok | {:error, term()}
   defp check_not_blocked(room_id, sender_id) do
     room_id
     |> MembershipCache.members_of()
     |> Enum.reject(&(&1 == sender_id))
-    |> Enum.any?(&BlockCache.blocked?(sender_id, &1))
-    |> if(do: {:error, :blocked}, else: :ok)
+    |> Enum.reduce_while(:ok, fn peer_id, :ok ->
+      case RoomValidator.blocked?(sender_id, peer_id) do
+        {:ok, true} -> {:halt, {:error, :blocked}}
+        {:ok, false} -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
   end
+
+  defp validate_peer(user_id, peer_user_id)
+       when is_binary(peer_user_id) and peer_user_id != "" and peer_user_id != user_id,
+       do: :ok
+
+  defp validate_peer(_user_id, _peer_user_id), do: {:error, :invalid_peer_user_id}
+
+  defp validate_history_request(payload) do
+    limit = Map.get(payload, "limit", 50)
+
+    cond do
+      not is_integer(limit) or limit < 1 or limit > 100 ->
+        {:error, :invalid_limit}
+
+      not is_nil(Map.get(payload, "before")) and not is_map(Map.get(payload, "before")) ->
+        {:error, :invalid_cursor}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp update_block(action, blocked_user_id, socket) do
+    user_id = socket.assigns.user_id
+
+    with :ok <- validate_peer(user_id, blocked_user_id),
+         :ok <- apply_block(action, user_id, blocked_user_id) do
+      {:reply, {:ok, %{blocked_user_id: blocked_user_id}}, socket}
+    else
+      {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
+    end
+  end
+
+  defp apply_block(:block, user_id, blocked_user_id),
+    do: RoomValidator.block_user(user_id, blocked_user_id)
+
+  defp apply_block(:unblock, user_id, blocked_user_id),
+    do: RoomValidator.unblock_user(user_id, blocked_user_id)
 
   @spec deliver(Message.message(), Phoenix.Socket.t()) :: :ok
   defp deliver(message, socket) do

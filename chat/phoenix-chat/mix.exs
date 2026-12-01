@@ -26,8 +26,10 @@ defmodule ChatRealtime.MixProject do
     [
       {:phoenix, "~> 1.8.0"},
       {:bandit, "~> 1.8"},
-      {:finch, "~> 0.16"},
+      {:grpc, "~> 1.0"},
+      {:gun, "~> 2.7"},
       {:jason, "~> 1.4"},
+      {:protobuf, "~> 0.17.0"},
       {:brod, "~> 4.6"},
       {:uniq, "~> 0.6"},
       {:avrora, "~> 0.29"},

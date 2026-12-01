@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package chat.v1;
+
+option go_package = "chat-message-writer/gen/chatpb;chatpb";
+
+service ChatService {
+  rpc ResolveRoom(ResolveRoomRequest) returns (ResolveRoomResponse);
+  rpc ValidateRoom(ValidateRoomRequest) returns (ValidateRoomResponse);
+  rpc GetMessageHistory(GetMessageHistoryRequest) returns (GetMessageHistoryResponse);
+  rpc BlockUser(BlockUserRequest) returns (EmptyResponse);
+  rpc UnblockUser(BlockUserRequest) returns (EmptyResponse);
+  rpc IsBlocked(IsBlockedRequest) returns (IsBlockedResponse);
+}
+
+message ResolveRoomRequest {
+  string user_id = 1;
+  string peer_user_id = 2;
+}
+
+message ResolveRoomResponse {
+  string room_id = 1;
+  bool created = 2;
+  repeated string members = 3;
+}
+
+message ValidateRoomRequest {
+  string room_id = 1;
+  string user_id = 2;
+}
+
+message ValidateRoomResponse {
+  bool valid = 1;
+  repeated string members = 2;
+}
+
+message HistoryCursor {
+  string sent_at = 1;
+  string message_id = 2;
+}
+
+message GetMessageHistoryRequest {
+  string room_id = 1;
+  string user_id = 2;
+  int32 limit = 3;
+  HistoryCursor before = 4;
+}
+
+message ChatMessage {
+  string message_id = 1;
+  string room_id = 2;
+  string sender_id = 3;
+  string body = 4;
+  string sent_at = 5;
+}
+
+message GetMessageHistoryResponse {
+  repeated ChatMessage messages = 1;
+  HistoryCursor next_before = 2;
+}
+
+message BlockUserRequest {
+  string blocker_id = 1;
+  string blocked_id = 2;
+}
+
+message IsBlockedRequest {
+  string user_id = 1;
+  string peer_user_id = 2;
+}
+
+message IsBlockedResponse {
+  bool blocked = 1;
+}
+
+message EmptyResponse {}

@@ -15,21 +15,26 @@ Keeping those workloads in separate services makes the system easier to scale, d
 ## Architecture Flow
 
 ```text
-Client -> phoenix-chat -> Kafka -> message-writer -> Cassandra
+Client -> phoenix-chat --Avro--> Kafka -> message-writer -> Cassandra
+                \--gRPC room/history/block calls--> message-writer
 ```
 
 ### What `phoenix-chat` does
 
 - Accepts WebSocket connections
 - Authenticates and routes messages to the correct user topic
+- Validates room membership before joining, resolves direct rooms, and serves paginated message history
+- Enforces persistent user blocks on room opening and message sending
 - Delivers `message:new` events immediately to the receiver
 - Publishes the same message to Kafka as Avro for asynchronous persistence
+- Uses the writer's gRPC API for room resolution, membership validation, history, and blocks
 
 ### What `message-writer` does
 
 - Consumes messages from Kafka
 - Decodes the Avro payload
 - Inserts messages into Cassandra
+- Stores room-indexed history and persistent user block records
 - Uses idempotent writes so retries do not create duplicates
 
 ## Why split the producer and consumer into two services?
@@ -115,13 +120,15 @@ This does **not** mean Elixir is bad for persistence. It is absolutely capable o
 
 ## Message format
 
-Messages are published from `phoenix-chat` to Kafka as Avro using the shared schema at repository root:
+Messages are published from `phoenix-chat` to Kafka as one plain Avro datum per Kafka value, using the shared schema at repository root:
 
 ```text
 .avro/chat_message_sent.avsc
 ```
 
-This keeps the producer and consumer aligned on the message contract.
+This keeps the producer and consumer aligned on the message contract. The writer also accepts legacy Avro Object Container File values already queued in Kafka.
+
+Phoenix calls the writer's unary gRPC service for room and user operations. Its protobuf contract is shared at `.proto/Chat.proto`.
 
 ## Project layout
 
