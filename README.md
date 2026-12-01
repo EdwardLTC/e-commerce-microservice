@@ -27,26 +27,26 @@ A polyglot, event-driven e-commerce microservices platform demonstrating distrib
 - [Shared Contracts & Schemas](#shared-contracts--schemas)
   - [Protobuf Definitions](#protobuf-definitions-proto)
   - [Avro Event Definitions](#avro-event-definitions-avro)
-- [Port & Infrastructure Mapping](#port--infrastructure-mapping)
+- [Infrastructure & Endpoints](#infrastructure--endpoints)
 - [Getting Started & Local Development](#getting-started--local-development)
 
 ---
 
 ## System Overview
 
-In an e-commerce platform, operations such as order placement span multiple business domains: creating an order, verifying pricing, reserving warehouse inventory, and processing customer wallet balance. In a distributed environment, executing these steps cannot rely on traditional two-phase locking (2PC) or distributed database transactions due to latency, availability, and tight coupling bottlenecks.
+In an e-commerce platform, operations such as order placement span multiple business domains: creating an order, verifying pricing, reserving inventory, and processing a customer's wallet balance. In a distributed environment, these steps cannot rely on a cross-service database transaction such as two-phase commit (2PC) without adding latency, availability, and coupling concerns.
 
-This system solves this challenge with:
-- **Polyglot Design**: Selecting programming languages and frameworks best suited for specific workload requirements (NestJS for fast gateway routing, Go for high-throughput order and persistence workers, Kotlin/Spring Boot for product logic, ASP.NET Core for account and wallet handling, and Elixir/Phoenix for high-concurrency WebSockets).
-- **Choreography-based Saga**: Each microservice listens to domain events, executes its local database transaction, and publishes subsequent domain events to Apache Kafka without relying on a central orchestrator.
-- **Transactional Outbox Pattern**: Services record business mutations and domain events atomically within a single local transaction, with dedicated background dispatchers streaming events to Kafka to eliminate dual-write hazards.
-- **Strict Contracts**: Using [Protocol Buffers](file:///Users/edward/Documents/e-commerce-microservice/.proto) for internal gRPC RPCs and [Apache Avro](file:///Users/edward/Documents/e-commerce-microservice/.avro) schemas for Kafka event payloads.
+This system demonstrates:
+- **Polyglot services**: Rust/Axum for the HTTP gateway, Go for order processing and chat persistence, Kotlin/Spring Boot for product and inventory, ASP.NET Core for accounts and wallet operations, and Elixir/Phoenix for realtime chat.
+- **Choreography-based Saga**: Services perform local transactions and react to Kafka domain events, with compensating actions for business failures.
+- **Transactional outbox**: Commerce services commit event records with business changes and publish them asynchronously.
+- **Shared contracts**: [Protocol Buffers](.proto/) define gRPC APIs; [Avro schemas](.avro/) define Kafka event payloads.
 
 ---
 
 ## System Architecture Diagram
 
-![System Overview](public/system%20overview.png)
+![Current system architecture: commerce services, Kafka Saga, and realtime chat](public/system-overview.svg)
 
 ### Extended End-to-End Topology
 
@@ -55,7 +55,7 @@ flowchart TD
     Client(["Client (Web / Mobile)"])
 
     subgraph Edge ["Edge & Ingress Layer"]
-        Gateway["API Gateway & Auth\n(NestJS + Redis + JWT)"]
+        Gateway["API Gateway & Auth\n(Rust / Axum + Redis + JWT)"]
         PhoenixChat["Chat Realtime\n(Elixir / Phoenix Channels)"]
     end
 
@@ -63,7 +63,7 @@ flowchart TD
         OrderSvc["Order Service\n(Go / Kratos + Ent)"]
         ProductSvc["Product Service\n(Kotlin / Spring Boot + Exposed)"]
         UserSvc["User Service\n(C# / ASP.NET Core 9 + EF Core)"]
-        ChatWriter["Chat Message Writer\n(Go Consumer)"]
+        ChatWriter["Chat Message Writer\n(Go Kafka consumer + gRPC API)"]
     end
 
     subgraph Messaging ["Messaging & Schema Registry"]
@@ -82,13 +82,14 @@ flowchart TD
     Client -->|HTTP / REST| Gateway
     Client -->|WebSocket| PhoenixChat
 
-    Gateway -->|gRPC :2000| OrderSvc
-    Gateway -->|gRPC :2003| ProductSvc
-    Gateway -->|gRPC :5232| UserSvc
+    Gateway -->|gRPC| OrderSvc
+    Gateway -->|gRPC| ProductSvc
+    Gateway -->|gRPC| UserSvc
     Gateway -.->|Tokens / Session| Redis
 
     OrderSvc -->|gRPC GetVariantsByIds| ProductSvc
     UserSvc -->|gRPC GetOrder| OrderSvc
+    PhoenixChat -->|gRPC room / history / membership| ChatWriter
 
     OrderSvc --> PG_Order
     ProductSvc --> PG_Product
@@ -109,80 +110,41 @@ flowchart TD
 
 | Component | Framework / Language | Persistence / Storage | Role |
 | :--- | :--- | :--- | :--- |
-| **API Gateway** | [NestJS 11](file:///Users/edward/Documents/e-commerce-microservice/nest-api-gateway-auth) (TypeScript / Node.js) | Redis 6.2 | REST API entry point, JWT auth, Swagger docs, gRPC proxy |
-| **Order Service** | [Go-Kratos v2](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos) (Go 1.23+) + Ent ORM | PostgreSQL (`orders` schema) | Order lifecycle, outbox dispatcher, saga status observer |
-| **Product Service** | [Spring Boot 3.4](file:///Users/edward/Documents/e-commerce-microservice/spring-boot-product) (Kotlin) + Exposed ORM | PostgreSQL (`products` schema) | Product catalog, stock reservations, rollback compensation |
-| **User Service** | [ASP.NET Core 9](file:///Users/edward/Documents/e-commerce-microservice/asp-user) (C#) + EF Core | PostgreSQL (`public` schema) | User accounts, credentials, wallet balance deductions |
-| **Chat Realtime** | [Phoenix Framework](file:///Users/edward/Documents/e-commerce-microservice/chat/phoenix-chat) (Elixir / BEAM) | In-Memory / Mnesia / Cache | WebSocket connections, presence, instant fanout, Avro producer |
-| **Chat Writer** | [Go](file:///Users/edward/Documents/e-commerce-microservice/chat/message-writer) + gocql | Apache Cassandra | Kafka consumer, idempotent chat message persistence |
-| **Broker** | Apache Kafka (Confluent cp-kafka KRaft) | Disk | Asynchronous event streaming and saga event transport |
-| **Schema Registry** | Confluent cp-schema-registry | Kafka Store | Schema registry for Avro message governance |
-| **RPC** | gRPC / Protocol Buffers (v3) | N/A | High-performance synchronous inter-service communication |
+| **API Gateway** | [Rust, Axum, and Tonic](rust-api-gateway/) | Redis | HTTP API, JWT/session handling, OpenAPI/Swagger UI, and gRPC clients |
+| **Order Service** | [Go-Kratos and Ent](golang-order-kratos/) | PostgreSQL | Order lifecycle, variant/price validation, outbox, and Saga event handling |
+| **Product Service** | [Kotlin, Spring Boot, and Exposed](spring-boot-product/) | PostgreSQL | Product catalog, stock reservation/compensation, Kafka consumer, and outbox |
+| **User Service** | [C#, ASP.NET Core, and EF Core](asp-user/) | PostgreSQL | User accounts, wallet deductions, Kafka consumer, and payment outbox |
+| **Phoenix Chat** | [Elixir and Phoenix Channels](chat/phoenix-chat/) | Realtime channel state | WebSocket connections, room membership, fanout, and Avro event production |
+| **Chat Message Writer** | Go | Cassandra | Kafka consumer, durable message history, and gRPC room/history/block operations |
+| **Messaging** | Apache Kafka and Confluent Schema Registry | Kafka broker | Asynchronous domain events and Avro schema registration |
+| **Shared contracts** | gRPC / Protocol Buffers and Avro | `.proto/`, `.avro/` | Synchronous RPC and asynchronous event schemas |
 
 ---
 
 ## Microservices Architecture
 
 ### 1. API Gateway & Authentication
-- **Location:** [`/nest-api-gateway-auth`](file:///Users/edward/Documents/e-commerce-microservice/nest-api-gateway-auth)
-- **Key Modules:**
-  - [`auth/`](file:///Users/edward/Documents/e-commerce-microservice/nest-api-gateway-auth/src/auth): Handles user login, registration, and token validation via [`AuthGuard`](file:///Users/edward/Documents/e-commerce-microservice/nest-api-gateway-auth/src/auth/auth.guard.ts).
-  - [`orders/`](file:///Users/edward/Documents/e-commerce-microservice/nest-api-gateway-auth/src/orders): Proxies `POST /orders`, `GET /orders`, and `GET /orders/:id` directly to Order Service via gRPC.
-  - [`products/`](file:///Users/edward/Documents/e-commerce-microservice/nest-api-gateway-auth/src/products): Proxies catalog queries and mutations to Product Service.
-  - [`users/`](file:///Users/edward/Documents/e-commerce-microservice/nest-api-gateway-auth/src/users): User profile lookups and password updates.
-- **Features:**
-  - Auto-generated Swagger documentation at `http://localhost:3000/docs`.
-  - Redis cache integration for access tokens and user sessions.
-  - Centralized exception translation via [`GlobalExceptionsFilter`](file:///Users/edward/Documents/e-commerce-microservice/nest-api-gateway-auth/src/exceptions/global-exceptions.filter.ts).
+
+The [Rust API Gateway](rust-api-gateway/) uses Axum for HTTP routing and Tonic clients for internal gRPC calls. It validates JWTs, uses Redis for login-session state, and exposes OpenAPI documentation at `/swagger-ui` plus a health endpoint at `/health`.
 
 ### 2. Order Service
-- **Location:** [`/golang-order-kratos`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos)
-- **Architecture Pattern:** Clean Architecture / DDD (Domain-Driven Design):
-  - [`internal/biz`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/internal/biz): Domain entities and business use cases ([`OrderUsecase`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/internal/biz/order.go)).
-  - [`internal/data`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/internal/data): Database access via [Ent ORM](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/schema), gRPC variant catalog client ([`variant_catalog.go`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/internal/data/variant_catalog.go)), and Kafka producer.
-  - [`internal/service`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/internal/service): gRPC transport handlers implementing [`OrderServiceServer`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/internal/service/order.go).
-  - [`internal/worker`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/internal/worker):
-    - [`outbox.go`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/internal/worker/outbox.go): Background dispatcher querying pending outbox records and pushing to Kafka.
-    - [`consumer.go`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/internal/worker/consumer.go): Subscribes to downstream saga events to update the order state.
-- **Responsibilities:**
-  - Validates requested product variants and prices with Product Service before order creation.
-  - Persists order and initial `order.created` outbox entry in one atomic database transaction.
-  - Tracks the distributed order status throughout the entire Saga lifecycle.
+
+The [Go-Kratos Order Service](golang-order-kratos/) uses Ent and PostgreSQL. It validates requested variant IDs and prices against Product Service, creates orders with an `order.created` outbox event, and consumes Saga events to update order status.
 
 ### 3. Product Service
-- **Location:** [`/spring-boot-product`](file:///Users/edward/Documents/e-commerce-microservice/spring-boot-product)
-- **Key Components:**
-  - **Data Layer:** PostgreSQL (schema `products`) managed with Flyway migrations and JetBrains Exposed ORM tables: [`ProductsTable`](file:///Users/edward/Documents/e-commerce-microservice/spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/database/ProductsTable.kt), [`VariantsTable`](file:///Users/edward/Documents/e-commerce-microservice/spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/database/VariantsTable.kt), [`OptionTypesTable`](file:///Users/edward/Documents/e-commerce-microservice/spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/database/OptionTypesTable.kt), [`KafkaOutboxTable`](file:///Users/edward/Documents/e-commerce-microservice/spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/database/KafkaOutboxTable.kt).
-  - [`StockConsumer.kt`](file:///Users/edward/Documents/e-commerce-microservice/spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/consumers/StockConsumer.kt): Kafka listener for `order.created` and `payment.fail`.
-  - [`KafkaOutboxPublisher.kt`](file:///Users/edward/Documents/e-commerce-microservice/spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/services/KafkaOutboxPublisher.kt): Scheduled worker claiming unpublished outbox batches and sending them to Kafka.
-- **Responsibilities:**
-  - Product catalog and variant definitions.
-  - Stock reservation: verifies item inventory and decrements stock.
-  - Stock compensation: releases previously reserved stock when payment fails.
+
+The [Kotlin Spring Boot Product Service](spring-boot-product/) uses Exposed and PostgreSQL for product/variant data and inventory. It consumes order and payment events, reserves stock or compensates by releasing it, and publishes results through its outbox.
 
 ### 4. User & Payment Service
-- **Location:** [`/asp-user`](file:///Users/edward/Documents/e-commerce-microservice/asp-user)
-- **Key Components:**
-  - **Data Layer:** Entity Framework Core with code-first migrations (`AppDbContext`) managing users and outbox messages.
-  - [`Consumers/UserConsumer.cs`](file:///Users/edward/Documents/e-commerce-microservice/asp-user/Consumers/UserConsumer.cs): Consumes `stock.reduction.success` events.
-  - [`GrpcServiceClients/OrderServiceClient.cs`](file:///Users/edward/Documents/e-commerce-microservice/asp-user/GrpcServiceClients/OrderServiceClient.cs): Queries Order Service over gRPC to retrieve authoritative order totals.
-  - [`Outbox/OutboxDispatchService.cs`](file:///Users/edward/Documents/e-commerce-microservice/asp-user/Outbox/OutboxDispatchService.cs): Background service polling outbox rows and pushing Avro events to Kafka.
-- **Responsibilities:**
-  - User identity, profile data, and credential management.
-  - Customer wallet operations: atomic balance verification, wallet deduction, and failure event emission on insufficient balance.
+
+The [ASP.NET Core User Service](asp-user/) uses EF Core and PostgreSQL for accounts and wallet operations. After a stock-reservation success, it queries Order Service over gRPC for the authoritative total, deducts the wallet when funds are available, and emits a payment result through its outbox.
 
 ### 5. Realtime Chat System
-- **Location:** [`/chat`](file:///Users/edward/Documents/e-commerce-microservice/chat)
-- Built as two decoupled microservices:
-  1. **[`phoenix-chat`](file:///Users/edward/Documents/e-commerce-microservice/chat/phoenix-chat) (Elixir / Phoenix Channels):**
-     - Accepts WebSocket connections at `ws://localhost:4001/socket/websocket?user_id=<user-id>`.
-     - Validates room membership and blocks via [`MembershipCache`](file:///Users/edward/Documents/e-commerce-microservice/chat/phoenix-chat/lib/chat_realtime/membership_cache.ex) and [`BlockCache`](file:///Users/edward/Documents/e-commerce-microservice/chat/phoenix-chat/lib/chat_realtime/block_cache.ex).
-     - Delivers incoming `message:send` directly to the recipient's channel topic in memory (`message:new`) for sub-millisecond delivery.
-     - Encodes the message into Avro binary ([`chat_message_sent.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/chat_message_sent.avsc)) using Avrora and produces it to Kafka topic `chat.messages.v1`.
-  2. **[`message-writer`](file:///Users/edward/Documents/e-commerce-microservice/chat/message-writer) (Go + Cassandra):**
-     - Consumes `chat.messages.v1` events from Kafka.
-     - Performs idempotent `INSERT INTO chat_messages (...) VALUES (...) IF NOT EXISTS` into Apache Cassandra.
-     - Provides a local HTTP validator API for room verification.
+
+The [chat subsystem](chat/README.md) contains two decoupled components:
+
+1. [Phoenix Chat](chat/phoenix-chat/README.md) uses Elixir/Phoenix Channels for WebSocket connections, room membership and realtime fanout. It also publishes Avro messages to Kafka topic `chat.messages.v1`.
+2. The Go Chat Message Writer consumes that topic and persists messages in Cassandra. Its gRPC API handles room resolution, membership, history, and block operations used by Phoenix.
 
 ---
 
@@ -190,21 +152,22 @@ flowchart TD
 
 ### Synchronous Communication (gRPC)
 Synchronous inter-service requests use gRPC over HTTP/2 with Protocol Buffers v3:
-- **API Gateway $\rightarrow$ Microservices**: Gateway forwards client HTTP requests to Order, Product, and User services.
+- **API Gateway $\rightarrow$ Microservices**: The Rust gateway exposes HTTP/JSON routes and calls the Order, Product, and User services over gRPC.
 - **Order Service $\rightarrow$ Product Service**: Order Service invokes `GetVariantsByIds` on Product Service to validate item prices and inventory existence before creating the order.
 - **User Service $\rightarrow$ Order Service**: User Service calls `GetOrder` on Order Service to confirm the order amount before deducting the user wallet.
+- **Phoenix Chat $\rightarrow$ Chat Message Writer**: Phoenix uses gRPC for room resolution, membership checks, history, and block operations.
 
 ### Asynchronous Communication (Kafka + Avro)
-All domain events are published to Kafka using Apache Avro schemas. Avro provides binary serialization efficiency, schema evolution safety, and contract enforcement across languages.
+Commerce Saga events and chat persistence messages are published to Kafka using the corresponding Avro schemas. Commerce services use outbox dispatchers for their outgoing events.
 
 ### Realtime Communication (WebSockets)
-Chat clients establish WebSocket connections with Phoenix Channels, utilizing BEAM lightweight processes to maintain thousands of concurrent connections with minimal memory overhead.
+Chat clients connect to Phoenix Channels over WebSockets. Phoenix handles realtime delivery while Kafka and the Go writer provide an asynchronous persistence path; delivery and durable persistence are separate outcomes.
 
 ---
 
 ## Distributed Transaction Management (Saga Pattern)
 
-The system orchestrates multi-service order processing using a **Choreography-based Saga**, where each microservice performs its local database operation and reacts to events emitted by other services.
+The system processes orders using a **choreography-based Saga**: each service performs local database operations and reacts to events, without a central Saga orchestrator.
 
 ### Happy Path Workflow
 
@@ -212,7 +175,7 @@ The system orchestrates multi-service order processing using a **Choreography-ba
 sequenceDiagram
     autonumber
     actor Client
-    participant Gateway as NestJS API Gateway
+    participant Gateway as Rust API Gateway
     participant OrderSvc as Go Order Service
     participant ProductSvc as Kotlin Product Service
     participant UserSvc as ASP.NET User Service
@@ -222,8 +185,8 @@ sequenceDiagram
     Gateway->>OrderSvc: CreateOrder (gRPC)
     OrderSvc->>ProductSvc: GetVariantsByIds (gRPC validation)
     OrderSvc->>OrderSvc: Commit Order + Outbox (Local DB Tx)
-    OrderSvc-->>Gateway: 201 Created (status: CREATED)
-    Gateway-->>Client: Return Order Created
+    OrderSvc-->>Gateway: Order created (status: CREATED)
+    Gateway-->>Client: Return order response
 
     Note over OrderSvc,Kafka: Outbox Dispatcher
     OrderSvc->>Kafka: Publish order.created (Avro)
@@ -238,14 +201,14 @@ sequenceDiagram
     UserSvc->>Kafka: Publish payment.success
     
     Kafka->>OrderSvc: Consume payment.success
-    OrderSvc->>OrderSvc: Update order status to PAYMENT_COMPLETED / COMPLETED
+    OrderSvc->>OrderSvc: Update order lifecycle from payment result
 ```
 
-1. **Order Creation:** Client sends `POST /orders`. Order Service validates variants with Product Service via gRPC, then inserts the order record (status: `CREATED`) and writes an `order.created` event into its `outboxevent` table.
+1. **Order Creation:** Client submits an order through the gateway. Order Service validates variants with Product Service via gRPC, then inserts the order record (status: `CREATED`) and an `order.created` outbox event in the same transaction.
 2. **Event Dispatch:** The Order Service outbox dispatcher publishes the event to Kafka topic `order.created`.
 3. **Inventory Reservation:** Product Service consumes `order.created`. It checks variant stock availability, reserves the quantities, and inserts a `stock.reduction.success` outbox event in PostgreSQL.
 4. **Wallet Deduction:** User Service consumes `stock.reduction.success`. It verifies the order amount via gRPC call to Order Service, deducts the amount from the user's wallet, and enqueues a `payment.success` event.
-5. **Order Completion:** Order Service consumes `payment.success` and updates the order status to `COMPLETED`.
+5. **Order Completion:** Order Service consumes the payment event and updates the order lifecycle state.
 
 ---
 
@@ -294,12 +257,12 @@ sequenceDiagram
 
 | Topic Name | Event Schema | Publisher | Subscribers | Trigger / Action |
 | :--- | :--- | :--- | :--- | :--- |
-| `order.created` | [`order.created.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/order.created.avsc) | Order Service | Product Service | Triggers warehouse stock reservation |
-| `stock.reduction.success` | [`stock.reduction.success.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/stock.reduction.success.avsc) | Product Service | User Service, Order Service | Triggers user wallet balance deduction |
-| `stock.reduction.fail` | [`stock.reduction.fail.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/stock.reduction.fail.avsc) | Product Service | Order Service | Marks order `INVENTORY_RESERVED_FAILED` |
-| `payment.success` | [`payment.success.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/payment.success.avsc) | User Service | Order Service | Marks order status `COMPLETED` |
-| `payment.fail` | [`payment.fail.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/payment.fail.avsc) | User Service | Product Service, Order Service | Triggers stock release rollback & marks `PAYMENT_FAILED` |
-| `chat.messages.v1` | [`chat_message_sent.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/chat_message_sent.avsc) | Phoenix Chat | Chat Message Writer | Asynchronous chat persistence into Cassandra |
+| `order.created` | [`order.created.avsc`](.avro/order.created.avsc) | Order Service | Product Service | Triggers stock reservation |
+| `stock.reduction.success` | [`stock.reduction.success.avsc`](.avro/stock.reduction.success.avsc) | Product Service | User Service | Triggers wallet deduction |
+| `stock.reduction.fail` | [`stock.reduction.fail.avsc`](.avro/stock.reduction.fail.avsc) | Product Service | Order Service | Records inventory failure |
+| `payment.success` | [`payment.success.avsc`](.avro/payment.success.avsc) | User Service | Order Service | Advances the order lifecycle |
+| `payment.fail` | [`payment.fail.avsc`](.avro/payment.fail.avsc) | User Service | Product Service, Order Service | Releases reserved stock and records payment failure |
+| `chat.messages.v1` | [`chat_message_sent.avsc`](.avro/chat_message_sent.avsc) | Phoenix Chat | Go Chat Message Writer | Persists chat messages asynchronously in Cassandra |
 
 ---
 
@@ -307,9 +270,11 @@ sequenceDiagram
 
 Directly writing to a database and publishing to Kafka in application code introduces dual-write hazards: if Kafka fails or the network drops after the database commit, the event is lost; conversely, publishing before commit risks phantom events if the transaction aborts.
 
-To guarantee **at-least-once delivery** and data consistency:
-1. **Local Atomic Commit:** Each microservice writes its business data mutation and corresponding event record into an outbox table in the **same database transaction**.
-2. **Asynchronous Polling Dispatcher:** A separate background worker periodically claims pending outbox rows, serializes them to Avro, publishes them to Kafka, and marks them as processed upon broker acknowledgment.
+The Order, Product, and User services use an outbox to reduce the risk of losing events between a local database commit and Kafka publication:
+1. **Local atomic commit:** A service records its business change and outgoing event in its local database transaction.
+2. **Asynchronous dispatch:** A background worker publishes pending events to Kafka and marks them as processed after broker acknowledgment.
+
+This supports at-least-once delivery, not exactly-once processing: a published event can be redelivered if the dispatcher fails before recording the acknowledgment. Retry and idempotency behavior is service-specific.
 
 ```mermaid
 flowchart LR
@@ -334,98 +299,55 @@ flowchart LR
 
 | Service | Outbox Table | Dispatcher Implementation |
 | :--- | :--- | :--- |
-| **Order Service** | [`outbox_events`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/schema/outboxevent.go) | [`OutboxDispatcher.Start()`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/internal/worker/outbox.go) (Go ticker loop) |
-| **Product Service** | [`kafka_outbox`](file:///Users/edward/Documents/e-commerce-microservice/spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/database/KafkaOutboxTable.kt) | [`KafkaOutboxPublisher.publishPendingMessages()`](file:///Users/edward/Documents/e-commerce-microservice/spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/services/KafkaOutboxPublisher.kt) (`@Scheduled`) |
-| **User Service** | [`outbox_messages`](file:///Users/edward/Documents/e-commerce-microservice/asp-user/Migrations/20260318090000_AddOutboxMessages.cs) | [`OutboxDispatchService`](file:///Users/edward/Documents/e-commerce-microservice/asp-user/Outbox/OutboxDispatchService.cs) (ASP.NET `BackgroundService`) |
+| **Order Service** | `golang-order-kratos` | Go background dispatcher |
+| **Product Service** | `spring-boot-product` | Scheduled Kotlin publisher |
+| **User Service** | `asp-user` | ASP.NET background service |
 
 ---
 
 ## Shared Contracts & Schemas
 
-### Protobuf Definitions (`/.proto`)
-- [`Order.proto`](file:///Users/edward/Documents/e-commerce-microservice/.proto/Order.proto): Defines `OrderService` (`CreateOrder`, `GetOrder`, `GetOrders`), `OrderStatus` enum, and order item models.
-- [`Product.proto`](file:///Users/edward/Documents/e-commerce-microservice/.proto/Product.proto): Defines `ProductService`, `OptionService`, and `VariantService` (`CreateProduct`, `GetProducts`, `GetVariantsByIds`).
-- [`User.proto`](file:///Users/edward/Documents/e-commerce-microservice/.proto/User.proto): Defines `UserService` (`GetUserById`, `CreateUser`, `GetUserByEmailAndPassword`, `ChangePassword`).
-- [`Payment.proto`](file:///Users/edward/Documents/e-commerce-microservice/.proto/Payment.proto): Defines payment intent RPCs (`CreateIntent`, `CancelIntent`).
+### Protobuf Definitions (`.proto/`)
 
-### Avro Event Definitions (`/.avro`)
-- [`order.created.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/order.created.avsc): Payload containing order ID, customer ID, total price, and item variant quantities.
-- [`stock.reduction.success.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/stock.reduction.success.avsc): Emitted when inventory reservation succeeds.
-- [`stock.reduction.fail.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/stock.reduction.fail.avsc): Emitted when inventory is insufficient.
-- [`payment.success.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/payment.success.avsc): Emitted when customer wallet balance deduction succeeds.
-- [`payment.fail.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/payment.fail.avsc): Emitted when wallet balance is insufficient.
-- [`chat_message_sent.avsc`](file:///Users/edward/Documents/e-commerce-microservice/.avro/chat_message_sent.avsc): Realtime message payload (`message_id`, `room_id`, `sender_id`, `body`, `sent_at`).
+The [shared Protobuf contracts](.proto/) define the gRPC APIs used by the gateway and internal service calls, including order, product, and user operations.
+
+### Avro Event Definitions (`.avro/`)
+
+The [shared Avro schemas](.avro/) define the commerce Saga events and the `chat.messages.v1` persistence event.
 
 ---
 
-## Port & Infrastructure Mapping
+## Infrastructure & Endpoints
 
-| Service / Infrastructure | Default Port | Protocol | Documentation / Endpoint |
-| :--- | :--- | :--- | :--- |
-| **API Gateway** | `3000` | HTTP | Swagger UI: `http://localhost:3000/docs` |
-| **Order Service** | `2000` | gRPC | `OrderService` endpoints |
-| **Product Service** | `2003` | gRPC | `ProductService`, `VariantService` |
-| **User Service** | `5232` | gRPC | `UserService` endpoints |
-| **Phoenix Chat** | `4001` | WebSocket / HTTP | `ws://localhost:4001/socket/websocket` |
-| **Chat Message Writer** | `8080` | HTTP | Room validator health/query endpoints |
-| **Kafka Broker** | `9092` / `29092` | Kafka Binary | Kafka broker endpoint (KRaft mode) |
-| **Confluent Schema Registry** | `8081` | HTTP | `http://localhost:8081` |
-| **Redis** | `6379` | Redis Protocol | Gateway token and session storage |
-| **PostgreSQL** | `5432` | PostgreSQL | Schemas: `orders`, `products`, `public` |
-| **Apache Cassandra** | `9042` | CQL | Keyspace: `chat_messages` table |
+| Component | Purpose | Notes |
+| :--- | :--- | :--- |
+| **Rust API Gateway** | HTTP/JSON | OpenAPI UI at `/swagger-ui`; health endpoint at `/health` |
+| **Internal services** | gRPC | Gateway and service listeners use their configured addresses |
+| **Kafka & Schema Registry** | Event streaming and Avro schemas | Started by the root `compose.yaml` |
+| **Redis, PostgreSQL, Cassandra** | Service-owned persistence and session state | Start and configure these dependencies for the services you run |
 
 ---
 
 ## Getting Started & Local Development
 
-### Prerequisites
-- [Docker & Docker Compose](https://www.docker.com/)
-- [Node.js](https://nodejs.org/) (v20+) & `npm`
-- [Go](https://go.dev/) (1.23+)
-- [.NET SDK](https://dotnet.microsoft.com/) (9.0)
-- [Java Development Kit](https://adoptium.net/) (JDK 17+)
-- [Elixir & Erlang/OTP](https://elixir-lang.org/) (v1.17+)
+### Start shared event infrastructure
 
-### 1. Start Infrastructure (Kafka & Schema Registry)
-Start Kafka in KRaft mode and Confluent Schema Registry using the root compose file:
+The root Compose file starts Kafka and Confluent Schema Registry:
+
 ```bash
 docker compose up -d
 ```
 
-### 2. Databases & Caching
-Ensure local PostgreSQL (port `5432`), Redis (port `6379`), and Cassandra (port `9042`) instances are running. Each service includes local compose configurations in its folder (e.g., [`golang-order-kratos/docker-compose.yml`](file:///Users/edward/Documents/e-commerce-microservice/golang-order-kratos/docker-compose.yml), [`spring-boot-product/docker-compose.yml`](file:///Users/edward/Documents/e-commerce-microservice/spring-boot-product/docker-compose.yml), [`asp-user/docker-compose.yml`](file:///Users/edward/Documents/e-commerce-microservice/asp-user/docker-compose.yml)).
+This does not start the application services, PostgreSQL, Redis, or Cassandra. Configure the databases, broker addresses, credentials, and service-specific environment variables using each service's configuration and documentation.
 
-### 3. Start Backend Services
-Use the repository orchestration scripts in [`/.shell`](file:///Users/edward/Documents/e-commerce-microservice/.shell):
-```bash
-# Start all core backend services in background
-bash .shell/start-all.sh
+### Run services
 
-# Stop all running background services
-bash .shell/stop-all.sh
-```
+Build and run each component from its own directory, following its service-specific instructions:
 
-Or run individual services manually:
-```bash
-# 1. API Gateway
-cd nest-api-gateway-auth && npm install && npm run start:dev
+- [Rust API Gateway](rust-api-gateway/)
+- [Go Order Service](golang-order-kratos/)
+- [Kotlin Product Service](spring-boot-product/)
+- [ASP.NET User Service](asp-user/)
+- [Realtime chat subsystem](chat/README.md)
 
-# 2. Order Service
-cd golang-order-kratos && go run cmd/order/main.go
-
-# 3. Product Service
-cd spring-boot-product && ./gradlew bootRun
-
-# 4. User Service
-cd asp-user && dotnet run
-
-# 5. Realtime Chat Service
-cd chat/phoenix-chat && mix deps.get && mix phx.server
-
-# 6. Chat Message Writer
-cd chat/message-writer && go run cmd/chat-message-writer/main.go
-```
-
-### 4. Code Generation Workflows
-- **TypeScript Protobufs (Gateway):** `cd nest-api-gateway-auth && npm run proto:gen`
-- **Go Ent & Protobufs:** `cd golang-order-kratos && go generate ./...`
+For an interview-oriented walkthrough of the current architecture and Saga flow, see the [presentation guide](docs/interviewer-project-presentation.md).
