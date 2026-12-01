@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1200" role="img" aria-labelledby="title description">
+  <title id="title">E-commerce microservices and realtime chat architecture</title>
+  <desc id="description">A Rust HTTP gateway connects to Go, Kotlin, and ASP.NET commerce services. Kafka and Avro carry Saga events. Phoenix provides WebSocket chat and sends messages through Kafka to a Go Cassandra writer, with gRPC operations between Phoenix and the writer.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#52627a" />
+    </marker>
+    <marker id="arrow-start" markerWidth="10" markerHeight="10" refX="2" refY="5" orient="auto">
+      <path d="M10 0L0 5L10 10Z" fill="#52627a" />
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #17243a; }
+      .title { font-size: 30px; font-weight: 700; }
+      .subtitle { font-size: 16px; fill: #5d6b80; }
+      .lane-title { font-size: 18px; font-weight: 700; letter-spacing: .3px; }
+      .node-title { font-size: 17px; font-weight: 700; }
+      .node-copy { font-size: 13px; fill: #42516a; }
+      .small { font-size: 12px; fill: #53627a; }
+      .label { font-size: 12px; font-weight: 700; fill: #34445c; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; fill: #33425a; }
+      .panel { fill: #f7f9fc; stroke: #dce3ed; stroke-width: 1.5; }
+      .edge { fill: none; stroke: #52627a; stroke-width: 2; marker-end: url(#arrow); }
+      .bidirectional { fill: none; stroke: #52627a; stroke-width: 2; marker-start: url(#arrow-start); marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1200" fill="#ffffff" />
+  <text x="56" y="52" class="title">E-Commerce Microservices &amp; Realtime Chat</text>
+  <text x="56" y="80" class="subtitle">Current implementation · HTTP + gRPC/Protobuf · Kafka/Avro · WebSockets</text>
+
+  <rect x="40" y="105" width="1520" height="500" rx="18" class="panel" />
+  <text x="70" y="140" class="lane-title">COMMERCE APIs &amp; SYNCHRONOUS SERVICE CALLS</text>
+
+  <rect x="70" y="285" width="190" height="112" rx="14" fill="#ffffff" stroke="#b9c7d9" stroke-width="2" />
+  <text x="165" y="326" text-anchor="middle" class="node-title">HTTP clients</text>
+  <text x="165" y="352" text-anchor="middle" class="node-copy">JSON API requests</text>
+  <text x="165" y="374" text-anchor="middle" class="small">browser / other clients</text>
+
+  <rect x="330" y="235" width="310" height="180" rx="16" fill="#eaf2ff" stroke="#73a2e8" stroke-width="2" />
+  <text x="355" y="272" class="node-title">API Gateway</text>
+  <text x="355" y="300" class="node-copy">Rust · Axum · Tonic</text>
+  <text x="355" y="326" class="node-copy">HTTP routes · JWT sessions</text>
+  <text x="355" y="349" class="node-copy">OpenAPI / Swagger UI</text>
+  <text x="355" y="383" class="mono">/swagger-ui</text>
+
+  <rect x="365" y="455" width="240" height="76" rx="12" fill="#fff7e8" stroke="#e7bd69" stroke-width="1.5" />
+  <text x="485" y="485" text-anchor="middle" class="node-title">Redis</text>
+  <text x="485" y="508" text-anchor="middle" class="node-copy">login session state</text>
+  <path d="M485 415V455" class="edge" />
+
+  <path d="M260 341H330" class="edge" />
+  <text x="295" y="329" text-anchor="middle" class="label">HTTP</text>
+
+  <path d="M640 325H715V195H790" class="edge" />
+  <path d="M715 325V360H790" class="edge" />
+  <path d="M715 360V525H790" class="edge" />
+  <text x="675" y="309" class="label">gRPC</text>
+
+  <rect x="790" y="150" width="720" height="130" rx="14" fill="#eef8f2" stroke="#78b890" stroke-width="2" />
+  <text x="820" y="184" class="node-title">Order Service</text>
+  <text x="820" y="210" class="node-copy">Go · Go-Kratos · Ent · gRPC</text>
+  <text x="820" y="236" class="node-copy">Order lifecycle · variant/price validation · outbox + event consumer</text>
+  <rect x="1320" y="164" width="165" height="38" rx="10" fill="#ffffff" stroke="#c6d6cc" />
+  <text x="1402" y="188" text-anchor="middle" class="small">PostgreSQL</text>
+
+  <rect x="790" y="300" width="720" height="130" rx="14" fill="#f2efff" stroke="#a595dd" stroke-width="2" />
+  <text x="820" y="334" class="node-title">Product Service</text>
+  <text x="820" y="360" class="node-copy">Kotlin · Spring Boot · Exposed · gRPC</text>
+  <text x="820" y="386" class="node-copy">Catalog/variants · stock reservation + compensation · Kafka outbox</text>
+  <rect x="1320" y="314" width="165" height="38" rx="10" fill="#ffffff" stroke="#d1c9e8" />
+  <text x="1402" y="338" text-anchor="middle" class="small">PostgreSQL</text>
+
+  <rect x="790" y="450" width="720" height="130" rx="14" fill="#fff3ed" stroke="#e1a184" stroke-width="2" />
+  <text x="820" y="484" class="node-title">User Service</text>
+  <text x="820" y="510" class="node-copy">C# · ASP.NET Core · EF Core · gRPC</text>
+  <text x="820" y="536" class="node-copy">Accounts · wallet deduction · Kafka consumer + payment outbox</text>
+  <rect x="1320" y="464" width="165" height="38" rx="10" fill="#ffffff" stroke="#e8c9bb" />
+  <text x="1402" y="488" text-anchor="middle" class="small">PostgreSQL</text>
+
+  <text x="1150" y="596" text-anchor="middle" class="small">Internal gRPC: Order → Product variant lookup · User → Order total lookup</text>
+
+  <rect x="40" y="625" width="1520" height="190" rx="18" class="panel" />
+  <text x="70" y="662" class="lane-title">ORDER SAGA · KAFKA + AVRO</text>
+
+  <rect x="65" y="687" width="245" height="72" rx="12" fill="#eef8f2" stroke="#78b890" />
+  <text x="187" y="716" text-anchor="middle" class="node-title">Order Service</text>
+  <text x="187" y="739" text-anchor="middle" class="small">commit order + outbox</text>
+  <rect x="350" y="687" width="190" height="72" rx="12" fill="#fff7e8" stroke="#e7bd69" />
+  <text x="445" y="716" text-anchor="middle" class="mono">order.created</text>
+  <text x="445" y="739" text-anchor="middle" class="small">Kafka topic</text>
+  <rect x="580" y="687" width="220" height="72" rx="12" fill="#f2efff" stroke="#a595dd" />
+  <text x="690" y="716" text-anchor="middle" class="node-title">Product</text>
+  <text x="690" y="739" text-anchor="middle" class="small">reserve stock</text>
+  <rect x="840" y="687" width="240" height="72" rx="12" fill="#fff7e8" stroke="#e7bd69" />
+  <text x="960" y="716" text-anchor="middle" class="mono">stock.reduction.*</text>
+  <text x="960" y="739" text-anchor="middle" class="small">Kafka topics</text>
+  <rect x="1120" y="687" width="205" height="72" rx="12" fill="#fff3ed" stroke="#e1a184" />
+  <text x="1222" y="716" text-anchor="middle" class="node-title">User</text>
+  <text x="1222" y="739" text-anchor="middle" class="small">deduct wallet</text>
+  <rect x="1365" y="687" width="170" height="72" rx="12" fill="#fff7e8" stroke="#e7bd69" />
+  <text x="1450" y="716" text-anchor="middle" class="mono">payment.*</text>
+  <text x="1450" y="739" text-anchor="middle" class="small">Kafka topics</text>
+
+  <path d="M310 723H350" class="edge" />
+  <path d="M540 723H580" class="edge" />
+  <path d="M800 723H840" class="edge" />
+  <path d="M1080 723H1120" class="edge" />
+  <path d="M1325 723H1365" class="edge" />
+  <text x="800" y="790" text-anchor="middle" class="small">payment.success updates Order; payment.fail releases stock in Product and marks the Order failed. stock.reduction.fail marks inventory failure.</text>
+
+  <rect x="40" y="835" width="1520" height="315" rx="18" class="panel" />
+  <text x="70" y="872" class="lane-title">REALTIME CHAT · WEBSOCKET DELIVERY + ASYNCHRONOUS PERSISTENCE</text>
+
+  <rect x="65" y="925" width="210" height="105" rx="14" fill="#ffffff" stroke="#b9c7d9" stroke-width="2" />
+  <text x="170" y="966" text-anchor="middle" class="node-title">Chat client</text>
+  <text x="170" y="991" text-anchor="middle" class="node-copy">WebSocket</text>
+  <rect x="340" y="925" width="270" height="105" rx="14" fill="#eaf2ff" stroke="#73a2e8" stroke-width="2" />
+  <text x="475" y="961" text-anchor="middle" class="node-title">Phoenix Chat</text>
+  <text x="475" y="986" text-anchor="middle" class="node-copy">Elixir · Channels · realtime fanout</text>
+  <text x="475" y="1008" text-anchor="middle" class="small">Avro producer</text>
+  <rect x="690" y="925" width="210" height="105" rx="14" fill="#fff7e8" stroke="#e7bd69" stroke-width="2" />
+  <text x="795" y="965" text-anchor="middle" class="node-title">Kafka</text>
+  <text x="795" y="991" text-anchor="middle" class="mono">chat.messages.v1</text>
+  <rect x="980" y="925" width="270" height="105" rx="14" fill="#eef8f2" stroke="#78b890" stroke-width="2" />
+  <text x="1115" y="961" text-anchor="middle" class="node-title">Chat Message Writer</text>
+  <text x="1115" y="986" text-anchor="middle" class="node-copy">Go · Kafka consumer · gRPC API</text>
+  <text x="1115" y="1008" text-anchor="middle" class="small">room/history/block operations</text>
+  <rect x="1320" y="925" width="215" height="105" rx="14" fill="#f2efff" stroke="#a595dd" stroke-width="2" />
+  <text x="1427" y="965" text-anchor="middle" class="node-title">Cassandra</text>
+  <text x="1427" y="991" text-anchor="middle" class="node-copy">messages · rooms · blocks</text>
+
+  <path d="M275 977H340" class="edge" />
+  <path d="M610 977H690" class="edge" />
+  <path d="M900 977H980" class="edge" />
+  <path d="M1250 977H1320" class="edge" />
+  <path d="M475 1030V1080H1115V1030" class="bidirectional" />
+  <text x="795" y="1070" text-anchor="middle" class="label">gRPC · room resolution, membership, history, and blocks</text>
+  <text x="800" y="1125" text-anchor="middle" class="small">Shared contracts: Protocol Buffers in `.proto/` · Avro schemas in `.avro/`</text>
+</svg>

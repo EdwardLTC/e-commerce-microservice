@@ -1,319 +1,122 @@
-# E-Commerce Microservice Project Presentation
+# E-Commerce Microservices: Interview Presentation Guide
 
 ## 1. Project Summary
 
-This project is a polyglot e-commerce platform built with a microservice architecture. The main goal was to design a system where each business domain can evolve independently while still working together in a consistent order-processing flow.
+This repository is a polyglot e-commerce backend with a separate realtime chat pipeline. The core engineering story is how HTTP APIs, synchronous gRPC calls, and asynchronous Kafka events work together across service-owned data stores.
 
-Instead of building the whole platform in one stack, I split responsibilities across multiple services and used the communication style that best fits each use case:
+The order workflow demonstrates a choreography-based Saga: the order, inventory reservation, and wallet deduction happen in different services, so local transactions and compensating events are used instead of a distributed database transaction. Chat is a separate example of keeping low-latency WebSocket delivery apart from durable message persistence.
 
-- HTTP for client-to-gateway access
-- gRPC for synchronous internal service calls
-- Kafka for asynchronous domain events
-- Redis for authentication/session-related data
-- PostgreSQL as the primary persistence layer for each service
+## 2. Current Architecture
 
-The project is not just CRUD split into multiple repos. The core engineering focus is distributed transaction handling for order creation using the Saga pattern with choreography.
+![Current system architecture: commerce services, Kafka saga, and realtime chat](../public/system-overview.svg)
 
-## 2. What Problem This Project Solves
+### Main components
 
-In a real e-commerce system, creating an order is not a single database transaction:
+| Component | Current implementation | Responsibility |
+| --- | --- | --- |
+| API Gateway | Rust, Axum, Tonic gRPC clients | HTTP API, JWT validation, Redis-backed login sessions, OpenAPI/Swagger UI, and proxying to commerce services |
+| Order Service | Go, Go-Kratos, Ent, PostgreSQL | Order creation and queries, variant and price validation, transactional outbox, and saga status updates |
+| Product Service | Kotlin, Spring Boot, Exposed, PostgreSQL | Product/variant catalog, stock reservation and compensation, Kafka consumer, and outbox publisher |
+| User Service | C#, ASP.NET Core, EF Core, PostgreSQL | User accounts, credential checks, wallet deduction, Kafka consumer, and payment-event outbox |
+| Realtime Chat | Elixir, Phoenix Channels | WebSocket connections, room membership checks, realtime delivery, and Avro event production |
+| Chat Message Writer | Go, Kafka client, Cassandra | Kafka consumer, durable chat history, room/block data, and gRPC room/history operations |
+| Messaging/contracts | Kafka, Protocol Buffers, Avro | Kafka transports domain events; `.proto/` defines gRPC contracts and `.avro/` contains event schemas |
 
-- the order must be created
-- stock must be reserved
-- the customer balance or payment must be processed
-- failures must be handled without leaving inconsistent state
+The Rust gateway serves its OpenAPI/Swagger UI at `/swagger-ui` and a health endpoint at `/health`. Redis is used by the gateway for login-session state; it is not the system's general-purpose cache. The root `compose.yaml` starts Kafka and Confluent Schema Registry; it does not start every application service or database.
 
-This project models that workflow across independent services. The design shows how to keep services decoupled while still reaching eventual consistency.
+## 3. Communication Paths
 
-## 3. Architecture Overview
+- **Commerce clients → gateway:** HTTP/JSON.
+- **Gateway → Order, Product, and User:** synchronous gRPC over Protobuf.
+- **Order → Product:** gRPC variant lookup to validate IDs and current prices before accepting an order.
+- **User → Order:** gRPC order lookup to obtain the authoritative total before wallet deduction.
+- **Commerce events:** Kafka topics with Avro payloads drive the order Saga.
+- **Chat clients → Phoenix:** WebSocket/Phoenix Channels.
+- **Phoenix → message writer:** gRPC for room resolution, membership validation, history, and user-block operations; Kafka/Avro for asynchronous message persistence.
 
-### Main Components
+## 4. Order Saga Walkthrough
 
-#### API Gateway
-- Technology: NestJS
-- Role: entry point for clients
-- Responsibilities:
-  - exposes HTTP APIs
-  - handles authentication
-  - applies global guard, interceptor, and exception handling
-  - forwards requests to backend services through gRPC
-  - exposes Swagger docs in development at `/docs`
+### Happy path
 
-#### User Service
-- Technology: ASP.NET Core with gRPC
-- Role: user domain and wallet/payment-related actions
-- Responsibilities:
-  - user registration and account management
-  - balance deduction during the order flow
-  - Kafka event consumption and publishing
-  - outbox-based event dispatch support
+1. A client submits an order through the Rust gateway. The gateway uses the authenticated user ID when calling the Order Service.
+2. The Go Order Service asks Product for the requested variants, checks the submitted prices against catalog prices, calculates totals, and persists the order with an `order.created` outbox event.
+3. The Order Service's background dispatcher publishes the event to Kafka. Product consumes it, reserves stock in a local transaction, and records a `stock.reduction.success` outbox event.
+4. User consumes the stock-success event, fetches the order total over gRPC, and deducts the wallet balance. The wallet update and `payment.success` outbox record are committed together.
+5. Order consumes the payment event and updates the order lifecycle state.
 
-#### Product Service
-- Technology: Spring Boot with Kotlin
-- Role: product catalog and inventory domain
-- Responsibilities:
-  - product, option type, option value, and variant management
-  - stock reservation after an order is created
-  - stock release when payment fails
-  - Kafka-based inventory event handling
+### Failure and compensation
 
-#### Order Service
-- Technology: Go with gRPC
-- Role: order lifecycle orchestration through choreography
-- Responsibilities:
-  - create orders
-  - validate variants and pricing before order creation
-  - persist order data and order items
-  - publish `order.created` through an outbox table
-  - update order state based on downstream events
+- If inventory cannot be reserved, Product emits `stock.reduction.fail`; Order consumes the event and records the inventory failure.
+- If the wallet balance is insufficient, User emits `payment.fail`. Product consumes it and releases the reservation; Order consumes it and records the payment failure.
+- These are business-level compensations. A service does not roll back another service's committed database transaction.
 
-#### Mobile Client
-- Technology: Kotlin Multiplatform + Compose Multiplatform
-- Role: cross-platform client prototype
-- Responsibilities:
-  - login flow
-  - basic authenticated app entry
-  - home/profile/settings structure for Android and iOS
+### Why choreography?
 
-### Communication Model
+Each service reacts to events it owns or understands, rather than relying on a central Saga coordinator. That keeps the services loosely coupled, but the workflow is more distributed and takes more effort to observe and debug.
 
-- Client to gateway: HTTP
-- Gateway to services: gRPC
-- Service to service async flow: Kafka events
+## 5. Outbox and Delivery Guarantees
 
-This split makes sense because request/response operations need low latency, while order processing across services needs reliable asynchronous communication.
+Order, Product, and User persist outgoing events in their local databases and publish them asynchronously with background dispatchers. This reduces the dual-write risk: a service can commit its business change and event record together, then retry publication if Kafka is temporarily unavailable. Retry limits and handling after exhausted attempts are service-specific.
 
-## 4. Key Technical Design
+Describe this as **at-least-once delivery**, not exactly-once processing. A dispatcher can publish successfully and fail before recording that publication, so consumers must tolerate redelivery. The code has targeted safeguards—for example, wallet payment handling checks for an existing payment outbox event, stock release records a released state, and Cassandra message inserts use `IF NOT EXISTS`—but avoid claiming that every consumer has a universal deduplication mechanism.
 
-### Polyglot Microservices
+## 6. Realtime Chat Flow
 
-I intentionally used different stacks for different services:
+1. A client connects to Phoenix over WebSocket and uses a user or room channel.
+2. Phoenix calls the Go message writer over gRPC to resolve rooms, validate membership, retrieve paginated history, and check or update blocks.
+3. Phoenix fans out a new message to connected room subscribers and publishes the message as Avro on `chat.messages.v1`.
+4. The Go writer consumes the Kafka event and persists messages in Cassandra. It also stores room, history-index, and block data.
 
-- NestJS for fast API gateway development
-- Go for a lightweight order service
-- Spring Boot Kotlin for product and inventory logic
-- ASP.NET Core for user and wallet management
+The split keeps database writes out of the immediate socket-delivery path and allows the WebSocket server and persistence worker to scale independently. It also means that realtime delivery and durable persistence are separate outcomes and should be monitored separately.
 
-This demonstrates that the system contract matters more than a single language. gRPC and Avro schemas provide the shared boundary.
+## 7. Interview Talking Points and Tradeoffs
 
-### Saga Pattern With Choreography
+### Strengths to highlight
 
-The most important part of the project is the order flow:
+- A real cross-service order workflow with variant validation, stock reservation, wallet deduction, and compensating actions.
+- Explicit synchronous and asynchronous boundaries: gRPC/Protobuf for request-response, Kafka/Avro for events.
+- Transactional outbox dispatchers in the commerce services.
+- Independent service data ownership, plus a separate chat pipeline designed around realtime versus persistence workloads.
+- A Rust/Axum gateway that centralizes HTTP endpoints, JWT/session handling, and OpenAPI documentation.
 
-1. The API Gateway receives the order request.
-2. The Order Service validates variants through gRPC and creates the order locally.
-3. The Order Service stores an `order.created` event in its outbox.
-4. The outbox dispatcher publishes that event to Kafka.
-5. The Product Service consumes the event and reserves stock.
-6. If stock reservation succeeds, Product publishes `stock.reduction.success`.
-7. The User Service consumes that event and decreases the user wallet.
-8. If payment succeeds, the process continues to completion.
-9. If payment fails, Product releases stock and Order updates the order to a failure state.
+### Tradeoffs to explain honestly
 
-Why this matters:
+- Choreography reduces central coordination but increases the effort needed to trace a workflow across services.
+- Multiple languages and storage technologies demonstrate fit-for-purpose choices but add operational and maintenance overhead.
+- Outbox delivery is at-least-once; consumers still need carefully scoped idempotency and retry behavior.
+- The root Compose file only covers Kafka and Schema Registry. A unified environment, stronger cross-service integration/contract testing, deployment automation, and production observability are reasonable next steps.
 
-- there is no fragile distributed database transaction
-- each service owns its own data
-- failures trigger compensating actions instead of partial corruption
-- the system is closer to how production commerce platforms behave
+## 8. Suggested Three-Minute Presentation
 
-### Transaction Outbox Pattern
-
-The Order Service and User Service both contain outbox-related logic. This is important because publishing to Kafka should only happen after the local database transaction is safely committed.
-
-That pattern reduces the risk of:
-
-- writing business data without emitting the event
-- emitting the event without committing the business data
-
-For interviewer discussion, this is one of the strongest architecture decisions in the project.
-
-## 5. Order Flow To Present
-
-When presenting the project, this is the clearest business story:
-
-### Happy Path
-
-- A client places an order through the API Gateway.
-- The Order Service creates the order and saves order items.
-- Product reserves inventory.
-- User deducts wallet balance.
-- The order reaches a completed or payment-completed state.
-
-### Failure Handling
-
-- If stock is unavailable, Product emits `stock.reduction.fail`.
-- If payment fails, User emits `payment.fail`.
-- Product compensates by releasing stock.
-- Order keeps the final failure state for visibility and recovery.
-
-This is a good place to explain eventual consistency and why rollback in distributed systems is handled by business events instead of database transactions.
-
-## 6. What I Would Highlight In An Interview
-
-### Engineering Strengths
-
-- Designed a real distributed workflow instead of isolated CRUD services
-- Used gRPC for strong internal contracts and better service-to-service performance
-- Applied Kafka for event-driven communication
-- Implemented Saga choreography for distributed transaction management
-- Used the transaction outbox pattern for safer event publishing
-- Separated data ownership by service
-- Added an API gateway with centralized authentication and documentation
-- Built a companion mobile app with Kotlin Multiplatform to show end-to-end thinking
-
-### Tradeoffs I Would Explain Honestly
-
-- Choreography improves decoupling, but tracing failures across services becomes harder
-- Polyglot services are powerful, but they increase operational complexity
-- This repo shows strong architecture and integration patterns, but production readiness would still require more work in observability, testing depth, CI/CD, and deployment automation
-
-Being clear about tradeoffs usually makes the presentation stronger.
-
-## 7. Interviewer-Friendly Tech Stack Summary
-
-| Area | Technology |
-| --- | --- |
-| API Gateway | NestJS |
-| Order Service | Go + gRPC + Ent |
-| Product Service | Spring Boot + Kotlin + Kafka |
-| User Service | ASP.NET Core + gRPC + EF Core + Kafka |
-| Client App | Kotlin Multiplatform + Compose |
-| Message Broker | Kafka |
-| Cache | Redis |
-| Database | PostgreSQL |
-| API Contract | gRPC + Protobuf |
-| Event Contract | Avro |
-
-## 8. Suggested Demo Script
-
-If I had 3 to 5 minutes to present this project, I would say:
-
-> This is an e-commerce microservice system I built to explore distributed transaction design in a realistic business flow. The platform has a NestJS API Gateway, a Go Order Service, a Kotlin Spring Boot Product Service, and an ASP.NET Core User Service. Services communicate synchronously with gRPC and asynchronously with Kafka.
+> This is a polyglot e-commerce backend focused on distributed workflows rather than a single CRUD application. A Rust/Axum gateway exposes HTTP APIs and calls Go, Kotlin, and .NET services over gRPC. Kafka carries Avro events between those services, and each service owns its local data.
 >
-> The core feature is order processing with the Saga pattern using choreography. When an order is created, the Order Service stores an outbox event, Product reserves inventory, User processes wallet deduction, and failures trigger compensating actions like releasing stock. That lets each service keep ownership of its own database while still achieving eventual consistency.
+> The core example is order creation. The Go Order Service validates product variants and prices, then commits the order and an outbox event. Product reserves stock and emits a result; User checks the authoritative order total and processes the wallet. If payment fails, Product releases the reserved stock and Order records the failure. The services converge through events instead of a distributed database transaction.
 >
-> The main thing I wanted to prove with this project was not just that I can create APIs, but that I can reason about service boundaries, contracts, asynchronous workflows, and failure recovery in a distributed system.
+> The repository also has a separate realtime chat path: Phoenix handles WebSocket delivery, while a Go worker consumes Kafka events and persists chat data in Cassandra. Together, these flows show how I choose communication and storage boundaries for different workloads, as well as the tradeoffs in operating a polyglot event-driven system.
 
-## 9. Good Questions To Expect
+## 9. Questions to Prepare For
 
-You should be ready to answer:
+### Why use gRPC internally?
 
-- Why did you choose choreography instead of orchestration?
-- Why gRPC internally instead of REST between services?
-- How do you prevent duplicate event processing?
-- How does the outbox pattern improve reliability?
-- What happens if Kafka is down after the database commit?
-- What would you add next for production readiness?
-- How would you monitor or trace a failed order across services?
+The service boundaries are defined with Protobuf, and gRPC provides typed request/response APIs across the different implementation languages. HTTP remains the client-facing interface at the gateway; Kafka is used where work should proceed asynchronously.
 
-## 10. Suggested Answers For Interview Questions
+### What happens if Kafka is unavailable after a database commit?
 
-### Why did you choose choreography instead of orchestration?
+The event remains in the service's outbox and the dispatcher can retry it. That protects against losing the event with the local business update, but it does not make publishing exactly once: after a publish/acknowledgement boundary failure, a duplicate can still occur.
 
-I chose choreography because I wanted each service to stay autonomous and react to business events instead of depending on a central coordinator. In this project, the order flow is naturally event-driven: Order emits `order.created`, Product reacts by reserving stock, and User reacts by processing payment. That keeps coupling lower and makes it easier to extend the workflow later by adding new subscribers.
+### How is duplicate processing handled?
 
-The tradeoff is that choreography is harder to observe and debug than orchestration, because the flow is distributed across services. For this project, that tradeoff was acceptable because the goal was to demonstrate distributed transaction design and service independence.
+The honest answer is that delivery is at-least-once and protections are implemented per workflow, not as one universal framework. Point to concrete safeguards such as the payment outbox check, stock-reversal state, or Cassandra `IF NOT EXISTS`; then identify broader consumer idempotency and dead-letter/retry policies as areas to strengthen.
 
-### Why gRPC internally instead of REST between services?
+### How would you improve production readiness?
 
-I used gRPC internally because service-to-service communication benefits from stronger contracts and better efficiency than plain REST. With gRPC, I get:
+I would prioritize distributed tracing and structured logs across gRPC and Kafka boundaries, explicit retry/dead-letter policies, broader integration and contract tests, and an end-to-end local/deployment setup. For the chat path, I would separately monitor socket delivery, Kafka consumer lag, and persistence failures.
 
-- strongly typed interfaces through Protobuf
-- lower serialization overhead
-- better performance for internal request/response calls
-- clearer service boundaries across different languages
+## 10. Repository References
 
-REST is still a good fit for external clients, which is why the API Gateway exposes HTTP. But inside the system, gRPC is a better choice for controlled, high-frequency service communication.
-
-### How do you prevent duplicate event processing?
-
-The main strategy is idempotent consumers. In an event-driven system, duplicate delivery can happen, so consumers should be safe to run more than once for the same business event.
-
-In practice, I would handle that by:
-
-- storing a processed event ID or message key
-- checking current business state before applying updates
-- making stock release, payment failure handling, and status updates idempotent
-- using the order ID as the correlation key across the saga
-
-The architecture already points in that direction, and the next production step would be to enforce idempotency explicitly across every consumer.
-
-### How does the outbox pattern improve reliability?
-
-The outbox pattern solves a classic consistency problem: a service updates its database and also needs to publish an event. If those two actions are separate, one can succeed while the other fails.
-
-With the outbox pattern:
-
-- the business data and event record are written in the same local transaction
-- a dispatcher publishes pending outbox events afterward
-- if publishing fails, the event remains in the database and can be retried
-
-That gives a much safer guarantee than trying to update the database and publish to Kafka independently.
-
-### What happens if Kafka is down after the database commit?
-
-If Kafka is down after the database commit, the business transaction is still preserved because the event was already written to the outbox table as part of that commit. The dispatcher will fail to publish temporarily, but the event is not lost.
-
-Once Kafka becomes available again, the dispatcher can retry and publish the pending event. This is exactly why the outbox pattern is useful: it turns a risky dual-write problem into a retryable background delivery problem.
-
-### What would you add next for production readiness?
-
-The next production-focused improvements would be:
-
-- distributed tracing across gateway and services
-- centralized structured logging
-- stronger idempotency enforcement for all event consumers
-- dead-letter topics and clearer retry policies
-- integration and contract tests across services
-- CI/CD pipelines and container deployment manifests
-- health checks, alerts, and service-level dashboards
-- a unified local and staging environment setup
-
-The architecture direction is strong, but production readiness depends on observability, automation, and operational hardening.
-
-### How would you monitor or trace a failed order across services?
-
-I would trace failures by combining correlation IDs, structured logs, metrics, and distributed tracing.
-
-Concretely:
-
-- use `orderId` as the correlation ID across all events and service logs
-- emit structured logs at every state transition
-- expose metrics for failed events, retries, outbox backlog, and consumer lag
-- add OpenTelemetry tracing from the API Gateway through gRPC calls and Kafka handlers
-- create dashboards showing the order lifecycle and failure counts by stage
-
-That would let me answer questions like:
-
-- Did the order get created?
-- Did Product receive `order.created`?
-- Did stock reservation fail?
-- Did User publish `payment.fail`?
-- Is the message stuck in the outbox or consumer retry loop?
-
-## 11. Practical Next Improvements
-
-If an interviewer asks what you would do next, strong answers are:
-
-- add distributed tracing and centralized logging
-- improve integration and contract testing across services
-- add retry policies, dead-letter handling, and idempotency guarantees everywhere
-- unify local development with one complete Docker Compose setup
-- add CI/CD pipelines and container deployment manifests
-- extend the mobile app to cover the full shopping and checkout flow
-
-## 12. Repository References
-
-- Main architecture overview: [README.md](/Users/edward/Documents/e-commerce-microservice/README.md)
-- API Gateway bootstrap: [main.ts](/Users/edward/Documents/e-commerce-microservice/nest-api-gateway-auth/src/main.ts)
-- Gateway module wiring: [app.module.ts](/Users/edward/Documents/e-commerce-microservice/nest-api-gateway-auth/src/app/app.module.ts)
-- Order creation and outbox write: [choreography.go](/Users/edward/Documents/e-commerce-microservice/golang-order/internal/order/choreography.go)
-- Order outbox dispatcher: [dispatcher.go](/Users/edward/Documents/e-commerce-microservice/golang-order/internal/outbox/dispatcher.go)
-- Product stock event consumer: [StockConsumer.kt](/Users/edward/Documents/e-commerce-microservice/spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/consumers/StockConsumer.kt)
-- User payment event consumer: [UserConsumer.cs](/Users/edward/Documents/e-commerce-microservice/asp-user/Consumers/UserConsumer.cs)
-- System diagram asset: [system overview.png](/Users/edward/Documents/e-commerce-microservice/public/system%20overview.png)
-
-## 13. Final Positioning
-
-The best way to present this project is as a distributed systems project with an e-commerce use case, not just as a shopping app. The strongest signals are service boundaries, gRPC contracts, Kafka-driven saga flow, and the outbox pattern for reliable event publication.
+- [Rust gateway bootstrap](../rust-api-gateway/src/main.rs), [authentication routes](../rust-api-gateway/src/auth/routes.rs), and [JWT/session middleware](../rust-api-gateway/src/middleware/mod.rs)
+- [Order creation and variant validation](../golang-order-kratos/internal/biz/order.go), [atomic order and outbox write](../golang-order-kratos/internal/data/order_repo.go), [order outbox dispatcher](../golang-order-kratos/internal/worker/outbox.go), and [saga event consumer](../golang-order-kratos/internal/worker/consumer.go)
+- [Product stock consumer](../spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/consumers/StockConsumer.kt), [stock repository](../spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/repositories/StockRepository.kt), and [outbox publisher](../spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/services/KafkaOutboxPublisher.kt)
+- [User payment consumer](../asp-user/Consumers/UserConsumer.cs), [wallet and payment outbox handling](../asp-user/Services/UsersService.cs), and [user outbox dispatcher](../asp-user/Outbox/OutboxDispatchService.cs)
+- [Phoenix user channel](../chat/phoenix-chat/lib/chat_realtime_web/channels/user_channel.ex), [Phoenix chat gRPC client](../chat/phoenix-chat/lib/chat_realtime/room_validator.ex), [message-writer gRPC API](../chat/message-writer/internal/api/server.go), and [Cassandra store](../chat/message-writer/internal/db/store.go)
+- [Protobuf contracts](../.proto/) · [Avro event schemas](../.avro/) · [Updated system diagram](../public/system-overview.svg)
