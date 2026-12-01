@@ -10,13 +10,11 @@ Connect to:
 ws://localhost:4001/socket/websocket?user_id=<user-id>
 ```
 
-Join your personal user topic first:
+Join your personal user topic for room opening, notifications, and block actions:
 
 ```text
 users:<user-id>
 ```
-
-Then ask Phoenix to resolve or create a room for a peer user.
 
 Join a room topic (for group or private rooms):
 
@@ -39,7 +37,7 @@ Send a message to a room:
 
 The client may send the text as either `body` or `content`; the server stores it as `body`.
 
-If two users have never chatted before, the client should first request a room id from the writer service by asking Phoenix to open a room. That flow is handled by the `room:open` socket event, which calls the writer's room resolver and returns a canonical `room_id`.
+If two users have never chatted before, the client should first request a room id from the writer service by asking Phoenix to open a room on its personal user topic. The `room:open` socket event calls the writer's room resolver and returns a canonical `room_id`; the client then joins `rooms:<room-id>`. Room opening uses the user topic because the client does not yet know the room ID required to join a room topic.
 
 Example room-open request:
 
