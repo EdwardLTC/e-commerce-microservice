@@ -1,26 +1,30 @@
-FROM golang:1.24-alpine AS builder
+FROM golang:1.27.4-bookworm AS builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
+
+ENV CGO_ENABLED=1
 
 COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
 
-RUN go build -o myapp .
+RUN go build -o myapp ./cmd/order
 
-FROM alpine:latest
+FROM debian:bookworm-slim
 
-RUN apk --no-cache add ca-certificates
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-ENV DATABASE_URL="postgres://postgres:postgres@host.docker.internal:5432/e_commerce_microservice?search_path=orders&sslmode=disable"
+ENV APP_PORT=2000
 
 COPY --from=builder /app/myapp .
-COPY --from=builder /app/myapp .
-COPY --from=builder /app/.env .env
 
-EXPOSE 4040
+EXPOSE 2000
 
 CMD ["./myapp"]

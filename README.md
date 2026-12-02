@@ -324,25 +324,26 @@ The [shared Avro schemas](.avro/) define the commerce Saga events and the `chat.
 | **Rust API Gateway** | HTTP/JSON | OpenAPI UI at `/swagger-ui`; health endpoint at `/health` |
 | **Internal services** | gRPC | Gateway and service listeners use their configured addresses |
 | **Kafka & Schema Registry** | Event streaming and Avro schemas | Started by the root `compose.yaml` |
-| **Redis, PostgreSQL, Cassandra** | Service-owned persistence and session state | Start and configure these dependencies for the services you run |
+| **Redis and Cassandra** | Gateway sessions and chat persistence | Started by the root `compose.yaml` |
+| **PostgreSQL** | Order, product, and user persistence | Runs on the host machine; containers connect via `host.docker.internal` |
 
 ---
 
 ## Getting Started & Local Development
 
-### Start shared event infrastructure
+### Start the services and shared infrastructure
 
-The root Compose file starts Kafka and Confluent Schema Registry:
+The root Compose file builds and starts the API gateway, all business and chat services, Kafka, Schema Registry, Redis, and Cassandra. PostgreSQL is intentionally not containerized; ensure your local PostgreSQL server is listening on port `5432` and has the `e_commerce_microservice` database and service schemas available.
 
 ```bash
-docker compose up -d
+docker compose up --build -d
 ```
 
-This does not start the application services, PostgreSQL, Redis, or Cassandra. Configure the databases, broker addresses, credentials, and service-specific environment variables using each service's configuration and documentation.
+By default, the containers connect to PostgreSQL at `host.docker.internal:5432` with database `e_commerce_microservice`, user `edward`, and password `postgres`, matching the checked-in local service settings. Override these values with `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` in the shell or a root `.env` file. Use `docker compose logs -f` to follow startup and `docker compose down` to stop the stack; Redis and Cassandra data are kept in named volumes.
 
 ### Run services
 
-Build and run each component from its own directory, following its service-specific instructions:
+The gateway is available at `http://localhost:3000` (Swagger UI at `/swagger-ui`); chat WebSockets are available at `ws://localhost:4001/socket/websocket`. The internal gRPC ports are also published for local development. To run a component outside Compose, follow its service-specific instructions:
 
 - [Rust API Gateway](rust-api-gateway/)
 - [Go Order Service](golang-order-kratos/)

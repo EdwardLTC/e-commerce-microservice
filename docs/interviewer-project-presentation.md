@@ -22,7 +22,7 @@ The order workflow demonstrates a choreography-based Saga: the order, inventory 
 | Chat Message Writer | Go, Kafka client, Cassandra | Kafka consumer, durable chat history, room/block data, and gRPC room/history operations |
 | Messaging/contracts | Kafka, Protocol Buffers, Avro | Kafka transports domain events; `.proto/` defines gRPC contracts and `.avro/` contains event schemas |
 
-The Rust gateway serves its OpenAPI/Swagger UI at `/swagger-ui` and a health endpoint at `/health`. Redis is used by the gateway for login-session state; it is not the system's general-purpose cache. The root `compose.yaml` starts Kafka and Confluent Schema Registry; it does not start every application service or database.
+The Rust gateway serves its OpenAPI/Swagger UI at `/swagger-ui` and a health endpoint at `/health`. Redis is used by the gateway for login-session state; it is not the system's general-purpose cache. The root `../compose.yaml` starts Kafka and Confluent Schema Registry; it does not start every application service or database.
 
 ## 3. Communication Paths
 

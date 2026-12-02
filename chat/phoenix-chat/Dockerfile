@@ -10,6 +10,7 @@ RUN mix local.hex --force && mix local.rebar --force
 
 COPY mix.exs ./
 COPY config config
+COPY priv priv
 RUN mix deps.get --only prod && mix deps.compile
 
 COPY lib lib

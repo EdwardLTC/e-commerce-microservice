@@ -15,6 +15,7 @@ ENV PATH="$JAVA_HOME/bin:$PATH"
 WORKDIR /app
 
 COPY .proto /proto
+COPY .avro /.avro
 
 COPY spring-boot-product /app
 

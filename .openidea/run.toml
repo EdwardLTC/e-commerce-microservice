@@ -1,0 +1,7 @@
+[[configurations]]
+id = "docker:compose:compose.yaml"
+name = "compose.yaml: Compose Deployment"
+kind = "docker-compose"
+command = "docker compose -f compose.yaml up"
+params = { connection = "default", files = "compose.yaml" }
+stop-command = "docker compose -f compose.yaml down"
