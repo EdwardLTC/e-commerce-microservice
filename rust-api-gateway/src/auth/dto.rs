@@ -28,6 +28,18 @@ pub struct ChangePasswordRequest {
 pub struct AuthTokenResponse {
     /// JWT access token
     pub access_token: String,
+    /// Opaque refresh token; rotate it by calling `/auth/refresh`
+    pub refresh_token: String,
+    /// Access token lifetime in seconds
+    pub expires_in: u64,
+    /// Token type to use in the Authorization header
+    pub token_type: String,
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+pub struct RefreshTokenRequest {
+    /// Current refresh token; it is invalidated when exchanged
+    pub refresh_token: String,
 }
 
 #[derive(Debug, serde::Serialize, utoipa::ToSchema)]

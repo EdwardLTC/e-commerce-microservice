@@ -1,11 +1,11 @@
 use axum::extract::FromRequestParts;
-use axum::http::request::Parts;
+use axum::http::{header::AUTHORIZATION, request::Parts};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
-use redis::AsyncCommands;
 use tracing::debug;
 
+use crate::auth::session::get_session;
 use crate::error::AppError;
-use crate::state::{get_current_token, AppState, AuthClaims, LoginSession};
+use crate::state::{AppState, AuthClaims};
 
 #[derive(Debug, Clone)]
 pub struct AuthenticatedUser(pub AuthClaims);
@@ -14,25 +14,60 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
     type Rejection = AppError;
 
     async fn from_request_parts(
-        _parts: &mut Parts,
+        parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let token = get_current_token()
+        let token = parts
+            .headers
+            .get(AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(parse_bearer_token)
             .ok_or_else(|| AppError::Unauthorized("Missing token".to_string()))?;
 
-        let claims = validate_auth_inner(state, &token).await?;
+        let claims = validate_auth(state, token).await?;
         Ok(AuthenticatedUser(claims))
     }
 }
 
-async fn validate_auth_inner(state: &AppState, token: &str) -> Result<AuthClaims, AppError> {
+fn parse_bearer_token(header: &str) -> Option<&str> {
+    let (scheme, token) = header.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("Bearer")
+        || token.is_empty()
+        || token.contains(char::is_whitespace)
+    {
+        return None;
+    }
+    Some(token)
+}
+
+pub fn decode_access_token(state: &AppState, token: &str) -> Result<AuthClaims, AppError> {
+    decode_claims(
+        token,
+        &state.config.jwt_secret,
+        &state.config.jwt_issuer,
+        &state.config.jwt_audience,
+    )
+}
+
+fn decode_claims(
+    token: &str,
+    secret: &str,
+    issuer: &str,
+    audience: &str,
+) -> Result<AuthClaims, AppError> {
     // Verify JWT token
-    let mut validation = Validation::default();
-    validation.algorithms = vec![Algorithm::HS256];
+    let mut validation = Validation::new(Algorithm::HS256);
+    validation.set_issuer(&[issuer]);
+    validation.set_audience(&[audience]);
+    validation.required_spec_claims.extend(
+        ["iat", "iss", "aud", "sub", "jti"]
+            .into_iter()
+            .map(str::to_string),
+    );
 
     let claims = decode::<AuthClaims>(
         token,
-        &DecodingKey::from_secret(state.config.jwt_secret.as_bytes()).map_err(|e| {
+        &DecodingKey::from_secret(secret.as_bytes()).map_err(|e| {
             debug!("Failed to create JWT decoding key: {}", e);
             AppError::Unauthorized("Invalid JWT configuration".to_string())
         })?,
@@ -44,42 +79,29 @@ async fn validate_auth_inner(state: &AppState, token: &str) -> Result<AuthClaims
     })?
     .claims;
 
-    // Check session in Redis
-    let session = get_session(state, &claims.jit).await?;
-
-    let session = session.ok_or_else(|| AppError::Unauthorized("Session not found".to_string()))?;
-
-    if session.status != "active" {
-        return Err(AppError::Unauthorized("Session is not active".to_string()));
+    if claims.token_use != "access" {
+        return Err(AppError::Unauthorized(
+            "Invalid or expired token".to_string(),
+        ));
     }
 
     Ok(claims)
 }
 
-#[allow(dead_code)]
 pub async fn validate_auth(state: &AppState, token: &str) -> Result<AuthClaims, AppError> {
-    validate_auth_inner(state, token).await
-}
+    let claims = decode_access_token(state, token)?;
+    // Check session in Redis
+    let session = get_session(state, &claims.sid).await?;
 
-async fn get_session(state: &AppState, jit: &str) -> Result<Option<LoginSession>, AppError> {
-    let mut conn = state
-        .redis_client
-        .get_multiplexed_async_connection()
-        .await
-        .map_err(|e| AppError::Internal(format!("Redis connection error: {}", e)))?;
+    let session = session.ok_or_else(|| AppError::Unauthorized("Session not found".to_string()))?;
 
-    let session_key = format!("auth:session:{}", jit);
-    let session_json: Option<String> = conn
-        .get(&session_key)
-        .await
-        .map_err(|e| AppError::Internal(format!("Redis get error: {}", e)))?;
-
-    match session_json {
-        Some(json) => {
-            let session: LoginSession = serde_json::from_str(&json)
-                .map_err(|e| AppError::Internal(format!("Session parse error: {}", e)))?;
-            Ok(Some(session))
-        }
-        None => Ok(None),
+    if session.status != "active"
+        || session.session_id != claims.sid
+        || session.user_id != claims.id
+        || session.email != claims.email
+    {
+        return Err(AppError::Unauthorized("Session is not active".to_string()));
     }
+
+    Ok(claims)
 }

@@ -5,23 +5,6 @@ use crate::grpc::order_client::OrdersClient;
 use crate::grpc::product_client::ProductsClient;
 use crate::grpc::user_client::UsersClient;
 
-// Thread-local storage for the current request's Bearer token
-use std::cell::RefCell;
-
-thread_local! {
-    static CURRENT_TOKEN: RefCell<Option<String>> = RefCell::new(None);
-}
-
-pub fn set_current_token(token: String) {
-    CURRENT_TOKEN.with(|cell| {
-        *cell.borrow_mut() = Some(token);
-    });
-}
-
-pub fn get_current_token() -> Option<String> {
-    CURRENT_TOKEN.with(|cell| cell.borrow().clone())
-}
-
 // Shared application state passed to all handlers
 #[derive(Clone)]
 pub struct AppState {
@@ -53,17 +36,25 @@ impl AppState {
 // JWT claims extracted from the Bearer token
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AuthClaims {
+    #[serde(rename = "sub")]
     pub id: String,
     pub email: String,
     pub jit: String,
+    pub sid: String,
+    pub token_use: String,
+    pub iat: usize,
     pub exp: usize,
+    pub iss: String,
+    pub aud: String,
 }
 
 // Login session stored in Redis
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct LoginSession {
-    pub jit: String,
+    pub session_id: String,
     pub user_id: String,
+    pub email: String,
+    pub refresh_token_hash: String,
     pub status: String,
     pub ip: String,
     pub user_agent: String,

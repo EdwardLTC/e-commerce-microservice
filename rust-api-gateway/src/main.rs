@@ -11,11 +11,10 @@ mod users;
 
 use std::net::SocketAddr;
 
-use axum::middleware::from_fn;
 use axum::routing::get;
 use axum::Json;
 use axum::Router;
-use tracing::{info, warn};
+use tracing::info;
 use utoipa::OpenApi;
 
 use crate::config::AppConfig;
@@ -35,25 +34,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .init();
 
     // Load configuration
-    let config = AppConfig::from_env();
+    let config = AppConfig::from_env()?;
     info!("Starting API Gateway on port {}", config.port);
 
     // Initialize Redis client (lazy - no connection test at startup)
-    let redis_client = match redis::Client::open(config.redis_url.clone()) {
-        Ok(client) => {
-            info!("Redis client configured (connection will be established lazily)");
-            client
-        }
-        Err(e) => {
-            warn!(
-                "Failed to create Redis client: {}. Redis features will be unavailable.",
-                e
-            );
-            // Create a dummy client that will fail gracefully on use
-            redis::Client::open("redis://localhost:6379")
-                .expect("fallback Redis client creation should not fail")
-        }
-    };
+    let redis_client = redis::Client::open(config.redis_url.clone())?;
+    info!("Redis client configured (connection will be established lazily)");
 
     // Initialize gRPC clients (lazy - no connection at startup)
     let user_client = UsersClient::new(&config);
@@ -84,8 +70,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .merge(users::router())
         .merge(products::router())
         .merge(orders::router())
-        // Apply token extraction middleware
-        .layer(from_fn(extract_bearer_token))
         // Share state
         .with_state(app_state.clone());
 
@@ -97,33 +81,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         app_state.config.port
     );
 
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    let listener = tokio::net::TcpListener::bind(addr).await?;
 
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .await
-    .unwrap();
+    .await?;
 
     Ok(())
-}
-
-async fn extract_bearer_token(
-    req: axum::http::Request<axum::body::Body>,
-    next: axum::middleware::Next,
-) -> axum::response::Response {
-    if let Some(auth) = req
-        .headers()
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-    {
-        crate::state::set_current_token(auth.to_string());
-    } else {
-        crate::state::set_current_token(String::new());
-    }
-    next.run(req).await
 }
 
 #[utoipa::path(

@@ -1,7 +1,8 @@
 use utoipa::OpenApi;
 
 use crate::auth::dto::{
-    AuthTokenResponse, ChangePasswordRequest, LoginRequest, RegisterRequest, UserProfileResponse,
+    AuthTokenResponse, ChangePasswordRequest, LoginRequest, RefreshTokenRequest, RegisterRequest,
+    UserProfileResponse,
 };
 use crate::orders::dto::{
     CreateOrderItemRequest, CreateOrderRequest, CreateOrderResponse, GetOrdersQuery,
@@ -21,6 +22,7 @@ use crate::products::dto::{
     ),
     paths(
         crate::auth::routes::login,
+        crate::auth::routes::refresh,
         crate::auth::routes::register,
         crate::auth::routes::logout,
         crate::auth::routes::change_password,
@@ -45,6 +47,7 @@ use crate::products::dto::{
         RegisterRequest,
         ChangePasswordRequest,
         AuthTokenResponse,
+        RefreshTokenRequest,
         UserProfileResponse,
         GetProductsQuery,
         GetVariantsQuery,

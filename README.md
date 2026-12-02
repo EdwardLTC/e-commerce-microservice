@@ -127,6 +127,8 @@ flowchart TD
 
 The [Rust API Gateway](rust-api-gateway/) uses Axum for HTTP routing and Tonic clients for internal gRPC calls. It validates JWTs, uses Redis for login-session state, and exposes OpenAPI documentation at `/swagger-ui` plus a health endpoint at `/health`.
 
+Authentication uses short-lived (15-minute by default) HS256 access tokens and opaque, single-use refresh tokens. `POST /auth/login` and `POST /auth/refresh` return both tokens plus `expires_in` and `token_type`; clients send the access token as `Authorization: Bearer <access_token>` and exchange the refresh token with `POST /auth/refresh` using `{"refresh_token":"<refresh_token>"}`. Each successful exchange invalidates the submitted refresh token and returns a replacement. Reuse of a rotated token revokes that login session. Refresh tokens are stored hashed in Redis, have a fixed 30-day session lifetime by default, and are invalidated on logout or password change. Set a unique `JWT_SECRET` of at least 32 bytes before starting the gateway; issuer, audience, and token lifetimes can be configured with the `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL_SECONDS`, and `JWT_REFRESH_TOKEN_TTL_SECONDS` environment variables. Clients must store refresh tokens securely and use HTTPS in production.
+
 ### 2. Order Service
 
 The [Go-Kratos Order Service](golang-order-kratos/) uses Ent and PostgreSQL. It validates requested variant IDs and prices against Product Service, creates orders with an `order.created` outbox event, and consumes Saga events to update order status.
