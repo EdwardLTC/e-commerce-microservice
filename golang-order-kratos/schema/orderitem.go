@@ -16,6 +16,7 @@ func (OrderItem) Fields() []ent.Field {
 		field.UUID("id", uuid.UUID{}).Default(uuid.New).Unique().Immutable(),
 		field.UUID("product_id", uuid.UUID{}),          // Snapshot of product ID
 		field.UUID("variant_id", uuid.UUID{}),          // Snapshot of variant ID
+		field.UUID("seller_id", uuid.UUID{}).Optional().Nillable(), // Snapshot of seller ID
 		field.String("product_name").NotEmpty(),        // Snapshot at purchase time
 		field.String("variant_description").Optional(), // e.g. "Color: Red, Size: M"
 		field.Float("unit_price").Min(0),               // Price per unit at purchase

@@ -9,6 +9,7 @@ mod products;
 mod state;
 mod swagger;
 mod users;
+mod wallet;
 
 use std::net::SocketAddr;
 
@@ -27,6 +28,7 @@ use crate::grpc::inventory_client::InventoryClient;
 use crate::grpc::order_client::OrdersClient;
 use crate::grpc::product_client::ProductsClient;
 use crate::grpc::user_client::UsersClient;
+use crate::grpc::wallet_client::WalletsClient;
 use crate::state::AppState;
 use crate::swagger::docs::ApiDocs;
 
@@ -49,6 +51,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     // Initialize gRPC clients (lazy - no connection at startup)
     let user_client = UsersClient::new(&config);
+    let wallet_client = WalletsClient::new(&config);
     let product_client = ProductsClient::new(&config);
     let order_client = OrdersClient::new(&config);
     let inventory_client = InventoryClient::new(&config);
@@ -59,6 +62,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         config,
         redis_client,
         user_client,
+        wallet_client,
         product_client,
         order_client,
         inventory_client,
@@ -76,6 +80,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // Merge module routers
         .merge(auth::router())
         .merge(users::router())
+        .merge(wallet::router())
         .merge(products::router())
         .merge(orders::router())
         .merge(inventory::router())

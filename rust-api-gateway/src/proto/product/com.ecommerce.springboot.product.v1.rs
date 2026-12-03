@@ -176,6 +176,8 @@ pub mod get_variants_response {
         pub product_id: ::prost::alloc::string::String,
         #[prost(string, tag = "8")]
         pub product_name: ::prost::alloc::string::String,
+        #[prost(string, tag = "9")]
+        pub seller_id: ::prost::alloc::string::String,
     }
 }
 /// # ==========================

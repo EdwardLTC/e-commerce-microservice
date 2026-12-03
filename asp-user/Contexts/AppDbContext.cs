@@ -7,7 +7,8 @@ namespace asp_user.Contexts;
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
 	public DbSet<User> Users { get; set; }
-	public DbSet<OutboxMessage> OutboxMessages { get; set; }
+	public DbSet<UserAddress> UserAddresses { get; set; }
+	public DbSet<SellerProfile> SellerProfiles { get; set; }
 
 	public override int SaveChanges()
 	{
@@ -27,36 +28,39 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
 		base.OnModelCreating(modelBuilder);
 
-		modelBuilder.Entity<User>()
-			.Property(u => u.Id)
-			.HasDefaultValueSql("gen_random_uuid()");
+		modelBuilder.Entity<User>(entity =>
+		{
+			entity.Property(u => u.Id).HasDefaultValueSql("gen_random_uuid()");
+			entity.Property(u => u.Status).HasDefaultValue(UserAccountStatus.Active);
+			entity.HasIndex(u => u.PhoneNumber)
+				.IsUnique()
+				.HasFilter("phone_number IS NOT NULL");
+			entity.HasQueryFilter(u => u.DeletedAt == null);
+		});
 
-		modelBuilder.Entity<OutboxMessage>()
-			.Property(o => o.Id)
-			.HasDefaultValueSql("gen_random_uuid()");
+		modelBuilder.Entity<UserAddress>(entity =>
+		{
+			entity.Property(a => a.Id).HasDefaultValueSql("gen_random_uuid()");
+			entity.HasOne(a => a.User)
+				.WithMany(u => u.Addresses)
+				.HasForeignKey(a => a.UserId)
+				.OnDelete(DeleteBehavior.Cascade);
+			entity.HasIndex(a => a.UserId);
+		});
 
-		modelBuilder.Entity<OutboxMessage>()
-			.Property(o => o.Attempts)
-			.HasDefaultValue(0);
-
-		modelBuilder.Entity<OutboxMessage>()
-			.Property(o => o.Status)
-			.HasDefaultValue(OutboxStatus.Pending);
-
-		modelBuilder.Entity<OutboxMessage>()
-			.HasIndex(o => new
-			{
-				o.AggregateId,
-				o.Topic
-			})
-			.IsUnique();
-
-		modelBuilder.Entity<OutboxMessage>()
-			.HasIndex(o => new
-			{
-				o.Status,
-				o.CreatedAt
-			});
+		modelBuilder.Entity<SellerProfile>(entity =>
+		{
+			entity.Property(s => s.Id).HasDefaultValueSql("gen_random_uuid()");
+			entity.Property(s => s.ShopStatus).HasDefaultValue(SellerShopStatus.Active);
+			entity.HasOne(s => s.User)
+				.WithOne(u => u.SellerProfile)
+				.HasForeignKey<SellerProfile>(s => s.UserId)
+				.OnDelete(DeleteBehavior.Cascade);
+			entity.HasOne(s => s.PickupAddress)
+				.WithMany()
+				.HasForeignKey(s => s.PickupAddressId)
+				.OnDelete(DeleteBehavior.SetNull);
+		});
 	}
 
 	void ApplyChangeTrackerHook()

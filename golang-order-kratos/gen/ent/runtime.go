@@ -75,19 +75,19 @@ func init() {
 	// orderitem.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	orderitem.UpdateDefaultUpdatedAt = orderitemDescUpdatedAt.UpdateDefault.(func() time.Time)
 	// orderitemDescProductName is the schema descriptor for product_name field.
-	orderitemDescProductName := orderitemFields[3].Descriptor()
+	orderitemDescProductName := orderitemFields[4].Descriptor()
 	// orderitem.ProductNameValidator is a validator for the "product_name" field. It is called by the builders before save.
 	orderitem.ProductNameValidator = orderitemDescProductName.Validators[0].(func(string) error)
 	// orderitemDescUnitPrice is the schema descriptor for unit_price field.
-	orderitemDescUnitPrice := orderitemFields[5].Descriptor()
+	orderitemDescUnitPrice := orderitemFields[6].Descriptor()
 	// orderitem.UnitPriceValidator is a validator for the "unit_price" field. It is called by the builders before save.
 	orderitem.UnitPriceValidator = orderitemDescUnitPrice.Validators[0].(func(float64) error)
 	// orderitemDescQuantity is the schema descriptor for quantity field.
-	orderitemDescQuantity := orderitemFields[6].Descriptor()
+	orderitemDescQuantity := orderitemFields[7].Descriptor()
 	// orderitem.QuantityValidator is a validator for the "quantity" field. It is called by the builders before save.
 	orderitem.QuantityValidator = orderitemDescQuantity.Validators[0].(func(int) error)
 	// orderitemDescTotalPrice is the schema descriptor for total_price field.
-	orderitemDescTotalPrice := orderitemFields[7].Descriptor()
+	orderitemDescTotalPrice := orderitemFields[8].Descriptor()
 	// orderitem.TotalPriceValidator is a validator for the "total_price" field. It is called by the builders before save.
 	orderitem.TotalPriceValidator = orderitemDescTotalPrice.Validators[0].(func(float64) error)
 	// orderitemDescID is the schema descriptor for id field.

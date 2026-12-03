@@ -11,6 +11,7 @@ fn main() {
         .join(".proto");
 
     let user_proto = proto_dir.join("User.proto");
+    let wallet_proto = proto_dir.join("Wallet.proto");
     let product_proto = proto_dir.join("Product.proto");
     let order_proto = proto_dir.join("Order.proto");
     let inventory_proto = proto_dir.join("Inventory.proto");
@@ -19,6 +20,7 @@ fn main() {
 
     // Create output directories
     fs::create_dir_all("src/proto/user").unwrap();
+    fs::create_dir_all("src/proto/wallet").unwrap();
     fs::create_dir_all("src/proto/product").unwrap();
     fs::create_dir_all("src/proto/order").unwrap();
     fs::create_dir_all("src/proto/inventory").unwrap();
@@ -30,6 +32,14 @@ fn main() {
         .out_dir("src/proto/user")
         .compile_protos(&[user_proto.to_str().unwrap()], &[proto_path])
         .expect("Failed to compile User proto");
+
+    // Generate Wallet service stubs
+    tonic_prost_build::configure()
+        .build_client(true)
+        .build_server(false)
+        .out_dir("src/proto/wallet")
+        .compile_protos(&[wallet_proto.to_str().unwrap()], &[proto_path])
+        .expect("Failed to compile Wallet proto");
 
     // Generate Product service stubs
     tonic_prost_build::configure()
@@ -57,6 +67,7 @@ fn main() {
 
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={}", user_proto.display());
+    println!("cargo:rerun-if-changed={}", wallet_proto.display());
     println!("cargo:rerun-if-changed={}", product_proto.display());
     println!("cargo:rerun-if-changed={}", order_proto.display());
     println!("cargo:rerun-if-changed={}", inventory_proto.display());

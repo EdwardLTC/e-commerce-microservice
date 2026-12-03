@@ -149,6 +149,7 @@ pub async fn register(
             &register_req.email,
             &register_req.password,
             &register_req.name,
+            &register_req.phone_number,
         )
         .await?;
 

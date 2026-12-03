@@ -12,6 +12,9 @@ use crate::products::dto::{
     CreateOptionTypeRequest, CreateOptionValueRequest, CreateProductRequest, CreateVariantRequest,
     GetProductsQuery, GetVariantsQuery, ResourceCreatedResponse,
 };
+use crate::wallet::dto::{
+    ListWalletTransactionsResponse, WalletSummaryResponse, WalletTransactionResponse,
+};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -30,6 +33,8 @@ use crate::products::dto::{
         crate::auth::routes::change_password,
         crate::users::routes::get_current_user,
         crate::users::routes::get_user_by_id,
+        crate::wallet::routes::get_wallet,
+        crate::wallet::routes::list_wallet_transactions,
         crate::products::routes::get_products,
         crate::products::routes::get_product_by_id,
         crate::products::routes::create_product,
@@ -67,6 +72,9 @@ use crate::products::dto::{
         GetOrdersQuery,
         AdjustStockRequest,
         InventoryResponse,
+        WalletSummaryResponse,
+        WalletTransactionResponse,
+        ListWalletTransactionsResponse,
         crate::error::ErrorResponse,
     ))
 )]

@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package com.ecommerce.aspnet.wallet;
+
+option go_package = "e-commerce-microservice/aspnet-wallet/gen;pb";
+
+import "google/protobuf/timestamp.proto";
+
+service WalletService {
+  rpc GetWallet(GetWalletRequest) returns (WalletSummary);
+  rpc ListWalletTransactions(ListWalletTransactionsRequest) returns (ListWalletTransactionsResponse);
+}
+
+enum WalletStatus {
+  WALLET_STATUS_UNSPECIFIED = 0;
+  WALLET_STATUS_ACTIVE = 1;
+  WALLET_STATUS_FROZEN = 2;
+}
+
+enum TransactionType {
+  TRANSACTION_TYPE_UNSPECIFIED = 0;
+  TRANSACTION_TYPE_DEPOSIT = 1;
+  TRANSACTION_TYPE_ORDER_PAYMENT = 2;
+  TRANSACTION_TYPE_ORDER_REFUND = 3;
+  TRANSACTION_TYPE_SELLER_PAYOUT = 4;
+  TRANSACTION_TYPE_WITHDRAWAL = 5;
+  TRANSACTION_TYPE_MANUAL_ADJUSTMENT = 6;
+}
+
+enum TransactionDirection {
+  TRANSACTION_DIRECTION_UNSPECIFIED = 0;
+  TRANSACTION_DIRECTION_CREDIT = 1;
+  TRANSACTION_DIRECTION_DEBIT = 2;
+}
+
+message GetWalletRequest {
+  string userId = 1;
+}
+
+message WalletSummary {
+  string id = 1;
+  string userId = 2;
+  string currency = 3;
+  double availableBalance = 4;
+  double pendingBalance = 5;
+  WalletStatus status = 6;
+  google.protobuf.Timestamp createdAt = 7;
+  google.protobuf.Timestamp updatedAt = 8;
+}
+
+message WalletTransaction {
+  string id = 1;
+  string walletId = 2;
+  string userId = 3;
+  TransactionType type = 4;
+  TransactionDirection direction = 5;
+  double amount = 6;
+  double balanceAfter = 7;
+  string referenceType = 8;
+  string referenceId = 9;
+  string description = 10;
+  google.protobuf.Timestamp createdAt = 11;
+}
+
+message ListWalletTransactionsRequest {
+  string userId = 1;
+  int32 page = 2;
+  int32 pageSize = 3;
+}
+
+message ListWalletTransactionsResponse {
+  repeated WalletTransaction transactions = 1;
+  int32 totalCount = 2;
+}

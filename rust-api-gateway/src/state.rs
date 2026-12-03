@@ -5,6 +5,7 @@ use crate::grpc::inventory_client::InventoryClient;
 use crate::grpc::order_client::OrdersClient;
 use crate::grpc::product_client::ProductsClient;
 use crate::grpc::user_client::UsersClient;
+use crate::grpc::wallet_client::WalletsClient;
 
 // Shared application state passed to all handlers
 #[derive(Clone)]
@@ -12,6 +13,7 @@ pub struct AppState {
     pub config: Arc<AppConfig>,
     pub redis_client: redis::Client,
     pub user_client: UsersClient,
+    pub wallet_client: WalletsClient,
     pub product_client: ProductsClient,
     pub order_client: OrdersClient,
     pub inventory_client: InventoryClient,
@@ -22,6 +24,7 @@ impl AppState {
         config: AppConfig,
         redis_client: redis::Client,
         user_client: UsersClient,
+        wallet_client: WalletsClient,
         product_client: ProductsClient,
         order_client: OrdersClient,
         inventory_client: InventoryClient,
@@ -30,6 +33,7 @@ impl AppState {
             config: Arc::new(config),
             redis_client,
             user_client,
+            wallet_client,
             product_client,
             order_client,
             inventory_client,

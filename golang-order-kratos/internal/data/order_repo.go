@@ -51,7 +51,7 @@ func (r *OrderRepo) Create(ctx context.Context, command biz.CreateOrderCommand) 
 
 	itemCreates := make([]*ent.OrderItemCreate, 0, len(command.Items))
 	for _, item := range command.Items {
-		itemCreates = append(itemCreates, tx.OrderItem.Create().
+		itemCreate := tx.OrderItem.Create().
 			SetOrder(orderEntity).
 			SetProductID(item.ProductID).
 			SetVariantID(item.VariantID).
@@ -60,7 +60,11 @@ func (r *OrderRepo) Create(ctx context.Context, command biz.CreateOrderCommand) 
 			SetUnitPrice(item.UnitPrice).
 			SetQuantity(item.Quantity).
 			SetTotalPrice(item.TotalPrice).
-			SetImageURL(item.ImageURL))
+			SetImageURL(item.ImageURL)
+		if item.SellerID != nil {
+			itemCreate = itemCreate.SetSellerID(*item.SellerID)
+		}
+		itemCreates = append(itemCreates, itemCreate)
 	}
 
 	if len(itemCreates) > 0 {
@@ -128,7 +132,22 @@ func (r *OrderRepo) List(ctx context.Context, query biz.ListOrdersQuery) ([]*ent
 }
 
 func (r *OrderRepo) UpdateStatus(ctx context.Context, orderID uuid.UUID, status entorder.Status, errorMessage *string, expectedCurrent entorder.Status) error {
-	entity, err := r.client.Order.Get(ctx, orderID)
+	tx, err := r.client.Tx(ctx)
+	if err != nil {
+		return err
+	}
+
+	rolledBack := false
+	defer func() {
+		if !rolledBack {
+			_ = tx.Rollback()
+		}
+	}()
+
+	entity, err := tx.Order.Query().
+		Where(entorder.IDEQ(orderID)).
+		WithItems().
+		Only(ctx)
 	if err != nil {
 		return err
 	}
@@ -140,13 +159,57 @@ func (r *OrderRepo) UpdateStatus(ctx context.Context, orderID uuid.UUID, status 
 		return nil
 	}
 
-	update := r.client.Order.UpdateOneID(orderID).SetStatus(status)
+	update := tx.Order.UpdateOneID(orderID).SetStatus(status)
 	if errorMessage != nil {
 		update = update.SetErrorMessage(*errorMessage)
 	}
 
-	_, err = update.Save(ctx)
-	return err
+	if _, err := update.Save(ctx); err != nil {
+		return err
+	}
+
+	if status == entorder.StatusPaymentCompleted {
+		sellerTotals := make(map[string]float64)
+		for _, item := range entity.Edges.Items {
+			if item.SellerID != nil && *item.SellerID != uuid.Nil {
+				sellerTotals[item.SellerID.String()] += item.TotalPrice
+			}
+		}
+
+		if len(sellerTotals) > 0 {
+			payouts := make([]avro.SellerPayout, 0, len(sellerTotals))
+			for sellerID, amount := range sellerTotals {
+				payouts = append(payouts, avro.SellerPayout{
+					Seller_id: sellerID,
+					Amount:    amount,
+				})
+			}
+
+			placedEvent := avro.OrderPlacedEvent{
+				Order_id: orderID.String(),
+				Payouts:  payouts,
+			}
+			buffer := new(bytes.Buffer)
+			if err := placedEvent.Serialize(buffer); err != nil {
+				return err
+			}
+
+			if _, err := tx.OutboxEvent.Create().
+				SetAggregateType("order").
+				SetAggregateID(orderID).
+				SetEventType("order.placed").
+				SetPayload(buffer.Bytes()).
+				Save(ctx); err != nil {
+				return err
+			}
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	rolledBack = true
+	return nil
 }
 
 func (r *OrderRepo) ListPendingOutbox(ctx context.Context, batch int) ([]*ent.OutboxEvent, error) {

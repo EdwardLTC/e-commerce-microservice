@@ -92,11 +92,13 @@ impl UsersClient {
         email: &str,
         password: &str,
         name: &str,
+        phone_number: &str,
     ) -> Result<user::UserProfile, AppError> {
         let request = user::CreateUserRequest {
             name: Some(name.to_string()),
             email: Some(email.to_string()),
             password: Some(password.to_string()),
+            phone_number: Some(phone_number.to_string()),
         };
 
         grpc_call_with_retry!({

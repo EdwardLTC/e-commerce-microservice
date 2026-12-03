@@ -32,6 +32,28 @@ pub struct CreateUserRequest {
     pub email: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(message, optional, tag = "3")]
     pub password: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "4")]
+    pub phone_number: ::core::option::Option<::prost::alloc::string::String>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct UpdateUserProfileRequest {
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "2")]
+    pub name: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "3")]
+    pub phone_number: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "4")]
+    pub avatar_url: ::core::option::Option<::prost::alloc::string::String>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct UpdateAccountStatusRequest {
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(enumeration = "AccountStatus", tag = "2")]
+    pub status: i32,
 }
 #[allow(clippy::all)]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -42,6 +64,275 @@ pub struct UserProfile {
     pub name: ::prost::alloc::string::String,
     #[prost(string, tag = "3")]
     pub email: ::prost::alloc::string::String,
+    #[prost(string, tag = "4")]
+    pub phone_number: ::prost::alloc::string::String,
+    #[prost(string, tag = "5")]
+    pub avatar_url: ::prost::alloc::string::String,
+    #[prost(enumeration = "AccountStatus", tag = "6")]
+    pub status: i32,
+    #[prost(bool, tag = "7")]
+    pub email_verified: bool,
+    #[prost(bool, tag = "8")]
+    pub phone_verified: bool,
+    #[prost(message, optional, tag = "9")]
+    pub seller_profile: ::core::option::Option<SellerSummary>,
+    #[prost(message, optional, tag = "10")]
+    pub created_at: ::core::option::Option<::prost_types::Timestamp>,
+    #[prost(message, optional, tag = "11")]
+    pub updated_at: ::core::option::Option<::prost_types::Timestamp>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SellerSummary {
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub shop_name: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub shop_slug: ::prost::alloc::string::String,
+    #[prost(string, tag = "4")]
+    pub logo_url: ::prost::alloc::string::String,
+    #[prost(enumeration = "ShopStatus", tag = "5")]
+    pub shop_status: i32,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct UserAddress {
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub user_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub label: ::prost::alloc::string::String,
+    #[prost(string, tag = "4")]
+    pub recipient_name: ::prost::alloc::string::String,
+    #[prost(string, tag = "5")]
+    pub phone_number: ::prost::alloc::string::String,
+    #[prost(string, tag = "6")]
+    pub country_code: ::prost::alloc::string::String,
+    #[prost(string, tag = "7")]
+    pub province: ::prost::alloc::string::String,
+    #[prost(string, tag = "8")]
+    pub district: ::prost::alloc::string::String,
+    #[prost(string, tag = "9")]
+    pub ward: ::prost::alloc::string::String,
+    #[prost(string, tag = "10")]
+    pub street_line: ::prost::alloc::string::String,
+    #[prost(string, tag = "11")]
+    pub postal_code: ::prost::alloc::string::String,
+    #[prost(bool, tag = "12")]
+    pub is_default_shipping: bool,
+    #[prost(bool, tag = "13")]
+    pub is_default_billing: bool,
+    #[prost(message, optional, tag = "14")]
+    pub created_at: ::core::option::Option<::prost_types::Timestamp>,
+    #[prost(message, optional, tag = "15")]
+    pub updated_at: ::core::option::Option<::prost_types::Timestamp>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct AddAddressRequest {
+    #[prost(string, tag = "1")]
+    pub user_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub label: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub recipient_name: ::prost::alloc::string::String,
+    #[prost(string, tag = "4")]
+    pub phone_number: ::prost::alloc::string::String,
+    #[prost(string, tag = "5")]
+    pub country_code: ::prost::alloc::string::String,
+    #[prost(string, tag = "6")]
+    pub province: ::prost::alloc::string::String,
+    #[prost(string, tag = "7")]
+    pub district: ::prost::alloc::string::String,
+    #[prost(string, tag = "8")]
+    pub ward: ::prost::alloc::string::String,
+    #[prost(string, tag = "9")]
+    pub street_line: ::prost::alloc::string::String,
+    #[prost(string, tag = "10")]
+    pub postal_code: ::prost::alloc::string::String,
+    #[prost(bool, tag = "11")]
+    pub is_default_shipping: bool,
+    #[prost(bool, tag = "12")]
+    pub is_default_billing: bool,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ListAddressesRequest {
+    #[prost(string, tag = "1")]
+    pub user_id: ::prost::alloc::string::String,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ListAddressesResponse {
+    #[prost(message, repeated, tag = "1")]
+    pub addresses: ::prost::alloc::vec::Vec<UserAddress>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct UpdateAddressRequest {
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub user_id: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "3")]
+    pub label: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "4")]
+    pub recipient_name: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "5")]
+    pub phone_number: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "6")]
+    pub country_code: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "7")]
+    pub province: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "8")]
+    pub district: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "9")]
+    pub ward: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "10")]
+    pub street_line: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "11")]
+    pub postal_code: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "12")]
+    pub is_default_shipping: ::core::option::Option<bool>,
+    #[prost(message, optional, tag = "13")]
+    pub is_default_billing: ::core::option::Option<bool>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct DeleteAddressRequest {
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub user_id: ::prost::alloc::string::String,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct SellerProfile {
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub user_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub shop_name: ::prost::alloc::string::String,
+    #[prost(string, tag = "4")]
+    pub shop_slug: ::prost::alloc::string::String,
+    #[prost(string, tag = "5")]
+    pub description: ::prost::alloc::string::String,
+    #[prost(string, tag = "6")]
+    pub logo_url: ::prost::alloc::string::String,
+    #[prost(string, tag = "7")]
+    pub banner_url: ::prost::alloc::string::String,
+    #[prost(string, tag = "8")]
+    pub pickup_address_id: ::prost::alloc::string::String,
+    #[prost(enumeration = "ShopStatus", tag = "9")]
+    pub shop_status: i32,
+    #[prost(double, tag = "10")]
+    pub rating_avg: f64,
+    #[prost(int32, tag = "11")]
+    pub total_sales: i32,
+    #[prost(message, optional, tag = "12")]
+    pub created_at: ::core::option::Option<::prost_types::Timestamp>,
+    #[prost(message, optional, tag = "13")]
+    pub updated_at: ::core::option::Option<::prost_types::Timestamp>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct UpsertSellerProfileRequest {
+    #[prost(string, tag = "1")]
+    pub user_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub shop_name: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub shop_slug: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "4")]
+    pub description: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "5")]
+    pub logo_url: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "6")]
+    pub banner_url: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "7")]
+    pub pickup_address_id: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(enumeration = "ShopStatus", tag = "8")]
+    pub shop_status: i32,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetSellerProfileRequest {
+    #[prost(message, optional, tag = "1")]
+    pub user_id: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "2")]
+    pub shop_slug: ::core::option::Option<::prost::alloc::string::String>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum AccountStatus {
+    Unspecified = 0,
+    Active = 1,
+    Suspended = 2,
+    Banned = 3,
+    Deactivated = 4,
+}
+impl AccountStatus {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "ACCOUNT_STATUS_UNSPECIFIED",
+            Self::Active => "ACCOUNT_STATUS_ACTIVE",
+            Self::Suspended => "ACCOUNT_STATUS_SUSPENDED",
+            Self::Banned => "ACCOUNT_STATUS_BANNED",
+            Self::Deactivated => "ACCOUNT_STATUS_DEACTIVATED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "ACCOUNT_STATUS_UNSPECIFIED" => Some(Self::Unspecified),
+            "ACCOUNT_STATUS_ACTIVE" => Some(Self::Active),
+            "ACCOUNT_STATUS_SUSPENDED" => Some(Self::Suspended),
+            "ACCOUNT_STATUS_BANNED" => Some(Self::Banned),
+            "ACCOUNT_STATUS_DEACTIVATED" => Some(Self::Deactivated),
+            _ => None,
+        }
+    }
+}
+#[allow(clippy::all)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum ShopStatus {
+    Unspecified = 0,
+    Active = 1,
+    Vacation = 2,
+    Suspended = 3,
+}
+impl ShopStatus {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "SHOP_STATUS_UNSPECIFIED",
+            Self::Active => "SHOP_STATUS_ACTIVE",
+            Self::Vacation => "SHOP_STATUS_VACATION",
+            Self::Suspended => "SHOP_STATUS_SUSPENDED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "SHOP_STATUS_UNSPECIFIED" => Some(Self::Unspecified),
+            "SHOP_STATUS_ACTIVE" => Some(Self::Active),
+            "SHOP_STATUS_VACATION" => Some(Self::Vacation),
+            "SHOP_STATUS_SUSPENDED" => Some(Self::Suspended),
+            _ => None,
+        }
+    }
 }
 /// Generated client implementations.
 pub mod user_service_client {
@@ -134,6 +425,7 @@ pub mod user_service_client {
             self.inner = self.inner.max_encoding_message_size(limit);
             self
         }
+        /// Core Account (backward-compatible)
         pub async fn get_user_by_id(
             &mut self,
             request: impl tonic::IntoRequest<super::GetUserByIdRequest>,
@@ -234,6 +526,219 @@ pub mod user_service_client {
                     GrpcMethod::new(
                         "com.ecommerce.aspnet.user.UserService",
                         "ChangePassword",
+                    ),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        pub async fn update_user_profile(
+            &mut self,
+            request: impl tonic::IntoRequest<super::UpdateUserProfileRequest>,
+        ) -> std::result::Result<tonic::Response<super::UserProfile>, tonic::Status> {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/com.ecommerce.aspnet.user.UserService/UpdateUserProfile",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new(
+                        "com.ecommerce.aspnet.user.UserService",
+                        "UpdateUserProfile",
+                    ),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        pub async fn update_account_status(
+            &mut self,
+            request: impl tonic::IntoRequest<super::UpdateAccountStatusRequest>,
+        ) -> std::result::Result<tonic::Response<super::UserProfile>, tonic::Status> {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/com.ecommerce.aspnet.user.UserService/UpdateAccountStatus",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new(
+                        "com.ecommerce.aspnet.user.UserService",
+                        "UpdateAccountStatus",
+                    ),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        /// Buyer Addresses
+        pub async fn add_address(
+            &mut self,
+            request: impl tonic::IntoRequest<super::AddAddressRequest>,
+        ) -> std::result::Result<tonic::Response<super::UserAddress>, tonic::Status> {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/com.ecommerce.aspnet.user.UserService/AddAddress",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new(
+                        "com.ecommerce.aspnet.user.UserService",
+                        "AddAddress",
+                    ),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        pub async fn list_addresses(
+            &mut self,
+            request: impl tonic::IntoRequest<super::ListAddressesRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::ListAddressesResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/com.ecommerce.aspnet.user.UserService/ListAddresses",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new(
+                        "com.ecommerce.aspnet.user.UserService",
+                        "ListAddresses",
+                    ),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        pub async fn update_address(
+            &mut self,
+            request: impl tonic::IntoRequest<super::UpdateAddressRequest>,
+        ) -> std::result::Result<tonic::Response<super::UserAddress>, tonic::Status> {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/com.ecommerce.aspnet.user.UserService/UpdateAddress",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new(
+                        "com.ecommerce.aspnet.user.UserService",
+                        "UpdateAddress",
+                    ),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        pub async fn delete_address(
+            &mut self,
+            request: impl tonic::IntoRequest<super::DeleteAddressRequest>,
+        ) -> std::result::Result<tonic::Response<()>, tonic::Status> {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/com.ecommerce.aspnet.user.UserService/DeleteAddress",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new(
+                        "com.ecommerce.aspnet.user.UserService",
+                        "DeleteAddress",
+                    ),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        /// Seller Shop Profile (every user is automatically both buyer & seller)
+        pub async fn upsert_seller_profile(
+            &mut self,
+            request: impl tonic::IntoRequest<super::UpsertSellerProfileRequest>,
+        ) -> std::result::Result<tonic::Response<super::SellerProfile>, tonic::Status> {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/com.ecommerce.aspnet.user.UserService/UpsertSellerProfile",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new(
+                        "com.ecommerce.aspnet.user.UserService",
+                        "UpsertSellerProfile",
+                    ),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        pub async fn get_seller_profile(
+            &mut self,
+            request: impl tonic::IntoRequest<super::GetSellerProfileRequest>,
+        ) -> std::result::Result<tonic::Response<super::SellerProfile>, tonic::Status> {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/com.ecommerce.aspnet.user.UserService/GetSellerProfile",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new(
+                        "com.ecommerce.aspnet.user.UserService",
+                        "GetSellerProfile",
                     ),
                 );
             self.inner.unary(req, path, codec).await

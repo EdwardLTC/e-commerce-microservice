@@ -19,6 +19,7 @@ import (
 type VariantInfo struct {
 	ID                 string
 	ProductID          string
+	SellerID           string
 	ProductName        string
 	VariantDescription string
 	ImageURL           string
@@ -52,6 +53,7 @@ type CreateOrderCommand struct {
 type CreateOrderItem struct {
 	ProductID          uuid.UUID
 	VariantID          uuid.UUID
+	SellerID           *uuid.UUID
 	ProductName        string
 	VariantDescription string
 	UnitPrice          float64
@@ -135,11 +137,21 @@ func (uc *OrderUsecase) CreateOrder(ctx context.Context, req *pb.CreateOrderRequ
 			return nil, status.Errorf(codes.Internal, "invalid variant ID from product service for variant %s", item.VariantId)
 		}
 
+		var sellerID *uuid.UUID
+		if variant.SellerID != "" {
+			parsedSellerID, err := uuid.Parse(variant.SellerID)
+			if err != nil {
+				return nil, status.Errorf(codes.Internal, "invalid seller ID from product service for variant %s", item.VariantId)
+			}
+			sellerID = &parsedSellerID
+		}
+
 		lineTotal := float64(item.Quantity) * variant.SalePrice
 		command.ComputedSubtotal += lineTotal
 		command.Items = append(command.Items, CreateOrderItem{
 			ProductID:          productID,
 			VariantID:          variantID,
+			SellerID:           sellerID,
 			ProductName:        variant.ProductName,
 			VariantDescription: variant.VariantDescription,
 			UnitPrice:          variant.SalePrice,

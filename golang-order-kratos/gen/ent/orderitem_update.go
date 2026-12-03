@@ -64,6 +64,26 @@ func (_u *OrderItemUpdate) SetNillableVariantID(v *uuid.UUID) *OrderItemUpdate {
 	return _u
 }
 
+// SetSellerID sets the "seller_id" field.
+func (_u *OrderItemUpdate) SetSellerID(v uuid.UUID) *OrderItemUpdate {
+	_u.mutation.SetSellerID(v)
+	return _u
+}
+
+// SetNillableSellerID sets the "seller_id" field if the given value is not nil.
+func (_u *OrderItemUpdate) SetNillableSellerID(v *uuid.UUID) *OrderItemUpdate {
+	if v != nil {
+		_u.SetSellerID(*v)
+	}
+	return _u
+}
+
+// ClearSellerID clears the value of the "seller_id" field.
+func (_u *OrderItemUpdate) ClearSellerID() *OrderItemUpdate {
+	_u.mutation.ClearSellerID()
+	return _u
+}
+
 // SetProductName sets the "product_name" field.
 func (_u *OrderItemUpdate) SetProductName(v string) *OrderItemUpdate {
 	_u.mutation.SetProductName(v)
@@ -288,6 +308,12 @@ func (_u *OrderItemUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.VariantID(); ok {
 		_spec.SetField(orderitem.FieldVariantID, field.TypeUUID, value)
 	}
+	if value, ok := _u.mutation.SellerID(); ok {
+		_spec.SetField(orderitem.FieldSellerID, field.TypeUUID, value)
+	}
+	if _u.mutation.SellerIDCleared() {
+		_spec.ClearField(orderitem.FieldSellerID, field.TypeUUID)
+	}
 	if value, ok := _u.mutation.ProductName(); ok {
 		_spec.SetField(orderitem.FieldProductName, field.TypeString, value)
 	}
@@ -401,6 +427,26 @@ func (_u *OrderItemUpdateOne) SetNillableVariantID(v *uuid.UUID) *OrderItemUpdat
 	if v != nil {
 		_u.SetVariantID(*v)
 	}
+	return _u
+}
+
+// SetSellerID sets the "seller_id" field.
+func (_u *OrderItemUpdateOne) SetSellerID(v uuid.UUID) *OrderItemUpdateOne {
+	_u.mutation.SetSellerID(v)
+	return _u
+}
+
+// SetNillableSellerID sets the "seller_id" field if the given value is not nil.
+func (_u *OrderItemUpdateOne) SetNillableSellerID(v *uuid.UUID) *OrderItemUpdateOne {
+	if v != nil {
+		_u.SetSellerID(*v)
+	}
+	return _u
+}
+
+// ClearSellerID clears the value of the "seller_id" field.
+func (_u *OrderItemUpdateOne) ClearSellerID() *OrderItemUpdateOne {
+	_u.mutation.ClearSellerID()
 	return _u
 }
 
@@ -657,6 +703,12 @@ func (_u *OrderItemUpdateOne) sqlSave(ctx context.Context) (_node *OrderItem, er
 	}
 	if value, ok := _u.mutation.VariantID(); ok {
 		_spec.SetField(orderitem.FieldVariantID, field.TypeUUID, value)
+	}
+	if value, ok := _u.mutation.SellerID(); ok {
+		_spec.SetField(orderitem.FieldSellerID, field.TypeUUID, value)
+	}
+	if _u.mutation.SellerIDCleared() {
+		_spec.ClearField(orderitem.FieldSellerID, field.TypeUUID)
 	}
 	if value, ok := _u.mutation.ProductName(); ok {
 		_spec.SetField(orderitem.FieldProductName, field.TypeString, value)

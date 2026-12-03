@@ -27,6 +27,8 @@ type OrderItem struct {
 	ProductID uuid.UUID `json:"product_id,omitempty"`
 	// VariantID holds the value of the "variant_id" field.
 	VariantID uuid.UUID `json:"variant_id,omitempty"`
+	// SellerID holds the value of the "seller_id" field.
+	SellerID *uuid.UUID `json:"seller_id,omitempty"`
 	// ProductName holds the value of the "product_name" field.
 	ProductName string `json:"product_name,omitempty"`
 	// VariantDescription holds the value of the "variant_description" field.
@@ -71,6 +73,8 @@ func (*OrderItem) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case orderitem.FieldSellerID:
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case orderitem.FieldUnitPrice, orderitem.FieldTotalPrice:
 			values[i] = new(sql.NullFloat64)
 		case orderitem.FieldQuantity:
@@ -127,6 +131,13 @@ func (_m *OrderItem) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field variant_id", values[i])
 			} else if value != nil {
 				_m.VariantID = *value
+			}
+		case orderitem.FieldSellerID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field seller_id", values[i])
+			} else if value.Valid {
+				_m.SellerID = new(uuid.UUID)
+				*_m.SellerID = *value.S.(*uuid.UUID)
 			}
 		case orderitem.FieldProductName:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -223,6 +234,11 @@ func (_m *OrderItem) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("variant_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.VariantID))
+	builder.WriteString(", ")
+	if v := _m.SellerID; v != nil {
+		builder.WriteString("seller_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("product_name=")
 	builder.WriteString(_m.ProductName)

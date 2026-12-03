@@ -50,6 +50,7 @@ func (c *VariantCatalog) GetVariantsByIDs(ctx context.Context, ids []string) ([]
 		result = append(result, biz.VariantInfo{
 			ID:                 variant.Id,
 			ProductID:          variant.ProductId,
+			SellerID:           variant.SellerId,
 			ProductName:        variant.ProductName,
 			VariantDescription: variant.Sku,
 			ImageURL:           variant.MediaUrl,

@@ -139,6 +139,7 @@ message GetVariantsResponse {
      string mediaUrl = 6;
      string productId = 7;
      string productName = 8;
+     string sellerId = 9;
    }
 }
 

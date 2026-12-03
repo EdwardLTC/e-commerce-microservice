@@ -48,6 +48,7 @@ var (
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "product_id", Type: field.TypeUUID},
 		{Name: "variant_id", Type: field.TypeUUID},
+		{Name: "seller_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "product_name", Type: field.TypeString},
 		{Name: "variant_description", Type: field.TypeString, Nullable: true},
 		{Name: "unit_price", Type: field.TypeFloat64},
@@ -64,7 +65,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "order_items_orders_items",
-				Columns:    []*schema.Column{OrderItemsColumns[11]},
+				Columns:    []*schema.Column{OrderItemsColumns[12]},
 				RefColumns: []*schema.Column{OrdersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},

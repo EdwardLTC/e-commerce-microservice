@@ -4,13 +4,43 @@ package com.ecommerce.aspnet.user;
 
 option go_package = "e-commerce-microservice/aspnet-user/gen;pb";
 
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
 import "google/protobuf/wrappers.proto";
 
 service UserService {
+  // Core Account (backward-compatible)
   rpc GetUserById(GetUserByIdRequest) returns (UserProfile);
   rpc CreateUser(CreateUserRequest) returns (UserProfile);
   rpc GetUserByEmailAndPassword(GetUserByEmailAndPasswordRequest) returns (UserProfile);
   rpc ChangePassword(ChangePasswordRequest) returns (UserProfile);
+  rpc UpdateUserProfile(UpdateUserProfileRequest) returns (UserProfile);
+  rpc UpdateAccountStatus(UpdateAccountStatusRequest) returns (UserProfile);
+
+  // Buyer Addresses
+  rpc AddAddress(AddAddressRequest) returns (UserAddress);
+  rpc ListAddresses(ListAddressesRequest) returns (ListAddressesResponse);
+  rpc UpdateAddress(UpdateAddressRequest) returns (UserAddress);
+  rpc DeleteAddress(DeleteAddressRequest) returns (google.protobuf.Empty);
+
+  // Seller Shop Profile (every user is automatically both buyer & seller)
+  rpc UpsertSellerProfile(UpsertSellerProfileRequest) returns (SellerProfile);
+  rpc GetSellerProfile(GetSellerProfileRequest) returns (SellerProfile);
+}
+
+enum AccountStatus {
+  ACCOUNT_STATUS_UNSPECIFIED = 0;
+  ACCOUNT_STATUS_ACTIVE = 1;
+  ACCOUNT_STATUS_SUSPENDED = 2;
+  ACCOUNT_STATUS_BANNED = 3;
+  ACCOUNT_STATUS_DEACTIVATED = 4;
+}
+
+enum ShopStatus {
+  SHOP_STATUS_UNSPECIFIED = 0;
+  SHOP_STATUS_ACTIVE = 1;
+  SHOP_STATUS_VACATION = 2;
+  SHOP_STATUS_SUSPENDED = 3;
 }
 
 message ChangePasswordRequest {
@@ -32,10 +62,133 @@ message CreateUserRequest {
   google.protobuf.StringValue name = 1;
   google.protobuf.StringValue email = 2;
   google.protobuf.StringValue password = 3;
+  google.protobuf.StringValue phoneNumber = 4;
+}
+
+message UpdateUserProfileRequest {
+  string id = 1;
+  google.protobuf.StringValue name = 2;
+  google.protobuf.StringValue phoneNumber = 3;
+  google.protobuf.StringValue avatarUrl = 4;
+}
+
+message UpdateAccountStatusRequest {
+  string id = 1;
+  AccountStatus status = 2;
 }
 
 message UserProfile {
   string id = 1;
   string name = 2;
   string email = 3;
+  string phoneNumber = 4;
+  string avatarUrl = 5;
+  AccountStatus status = 6;
+  bool emailVerified = 7;
+  bool phoneVerified = 8;
+  SellerSummary sellerProfile = 9;
+  google.protobuf.Timestamp createdAt = 10;
+  google.protobuf.Timestamp updatedAt = 11;
+}
+
+message SellerSummary {
+  string id = 1;
+  string shopName = 2;
+  string shopSlug = 3;
+  string logoUrl = 4;
+  ShopStatus shopStatus = 5;
+}
+
+message UserAddress {
+  string id = 1;
+  string userId = 2;
+  string label = 3;
+  string recipientName = 4;
+  string phoneNumber = 5;
+  string countryCode = 6;
+  string province = 7;
+  string district = 8;
+  string ward = 9;
+  string streetLine = 10;
+  string postalCode = 11;
+  bool isDefaultShipping = 12;
+  bool isDefaultBilling = 13;
+  google.protobuf.Timestamp createdAt = 14;
+  google.protobuf.Timestamp updatedAt = 15;
+}
+
+message AddAddressRequest {
+  string userId = 1;
+  string label = 2;
+  string recipientName = 3;
+  string phoneNumber = 4;
+  string countryCode = 5;
+  string province = 6;
+  string district = 7;
+  string ward = 8;
+  string streetLine = 9;
+  string postalCode = 10;
+  bool isDefaultShipping = 11;
+  bool isDefaultBilling = 12;
+}
+
+message ListAddressesRequest {
+  string userId = 1;
+}
+
+message ListAddressesResponse {
+  repeated UserAddress addresses = 1;
+}
+
+message UpdateAddressRequest {
+  string id = 1;
+  string userId = 2;
+  google.protobuf.StringValue label = 3;
+  google.protobuf.StringValue recipientName = 4;
+  google.protobuf.StringValue phoneNumber = 5;
+  google.protobuf.StringValue countryCode = 6;
+  google.protobuf.StringValue province = 7;
+  google.protobuf.StringValue district = 8;
+  google.protobuf.StringValue ward = 9;
+  google.protobuf.StringValue streetLine = 10;
+  google.protobuf.StringValue postalCode = 11;
+  google.protobuf.BoolValue isDefaultShipping = 12;
+  google.protobuf.BoolValue isDefaultBilling = 13;
+}
+
+message DeleteAddressRequest {
+  string id = 1;
+  string userId = 2;
+}
+
+message SellerProfile {
+  string id = 1;
+  string userId = 2;
+  string shopName = 3;
+  string shopSlug = 4;
+  string description = 5;
+  string logoUrl = 6;
+  string bannerUrl = 7;
+  string pickupAddressId = 8;
+  ShopStatus shopStatus = 9;
+  double ratingAvg = 10;
+  int32 totalSales = 11;
+  google.protobuf.Timestamp createdAt = 12;
+  google.protobuf.Timestamp updatedAt = 13;
+}
+
+message UpsertSellerProfileRequest {
+  string userId = 1;
+  string shopName = 2;
+  string shopSlug = 3;
+  google.protobuf.StringValue description = 4;
+  google.protobuf.StringValue logoUrl = 5;
+  google.protobuf.StringValue bannerUrl = 6;
+  google.protobuf.StringValue pickupAddressId = 7;
+  ShopStatus shopStatus = 8;
+}
+
+message GetSellerProfileRequest {
+  google.protobuf.StringValue userId = 1;
+  google.protobuf.StringValue shopSlug = 2;
 }

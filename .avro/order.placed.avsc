@@ -1,0 +1,31 @@
+{
+  "type": "record",
+  "name": "OrderPlacedEvent",
+  "namespace": "com.example.order",
+  "fields": [
+    {
+      "name": "order_id",
+      "type": "string"
+    },
+    {
+      "name": "payouts",
+      "type": {
+        "type": "array",
+        "items": {
+          "name": "SellerPayout",
+          "type": "record",
+          "fields": [
+            {
+              "name": "seller_id",
+              "type": "string"
+            },
+            {
+              "name": "amount",
+              "type": "double"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

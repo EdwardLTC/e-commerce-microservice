@@ -14,6 +14,8 @@ pub struct RegisterRequest {
     pub password: String,
     /// User display name
     pub name: String,
+    /// Phone number
+    pub phone_number: String,
 }
 
 #[derive(Debug, serde::Deserialize, utoipa::ToSchema)]

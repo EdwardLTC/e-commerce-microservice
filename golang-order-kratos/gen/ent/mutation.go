@@ -1164,6 +1164,7 @@ type OrderItemMutation struct {
 	updated_at          *time.Time
 	product_id          *uuid.UUID
 	variant_id          *uuid.UUID
+	seller_id           *uuid.UUID
 	product_name        *string
 	variant_description *string
 	unit_price          *float64
@@ -1427,6 +1428,55 @@ func (m *OrderItemMutation) OldVariantID(ctx context.Context) (v uuid.UUID, err 
 // ResetVariantID resets all changes to the "variant_id" field.
 func (m *OrderItemMutation) ResetVariantID() {
 	m.variant_id = nil
+}
+
+// SetSellerID sets the "seller_id" field.
+func (m *OrderItemMutation) SetSellerID(u uuid.UUID) {
+	m.seller_id = &u
+}
+
+// SellerID returns the value of the "seller_id" field in the mutation.
+func (m *OrderItemMutation) SellerID() (r uuid.UUID, exists bool) {
+	v := m.seller_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSellerID returns the old "seller_id" field's value of the OrderItem entity.
+// If the OrderItem object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OrderItemMutation) OldSellerID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSellerID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSellerID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSellerID: %w", err)
+	}
+	return oldValue.SellerID, nil
+}
+
+// ClearSellerID clears the value of the "seller_id" field.
+func (m *OrderItemMutation) ClearSellerID() {
+	m.seller_id = nil
+	m.clearedFields[orderitem.FieldSellerID] = struct{}{}
+}
+
+// SellerIDCleared returns if the "seller_id" field was cleared in this mutation.
+func (m *OrderItemMutation) SellerIDCleared() bool {
+	_, ok := m.clearedFields[orderitem.FieldSellerID]
+	return ok
+}
+
+// ResetSellerID resets all changes to the "seller_id" field.
+func (m *OrderItemMutation) ResetSellerID() {
+	m.seller_id = nil
+	delete(m.clearedFields, orderitem.FieldSellerID)
 }
 
 // SetProductName sets the "product_name" field.
@@ -1804,7 +1854,7 @@ func (m *OrderItemMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *OrderItemMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.created_at != nil {
 		fields = append(fields, orderitem.FieldCreatedAt)
 	}
@@ -1816,6 +1866,9 @@ func (m *OrderItemMutation) Fields() []string {
 	}
 	if m.variant_id != nil {
 		fields = append(fields, orderitem.FieldVariantID)
+	}
+	if m.seller_id != nil {
+		fields = append(fields, orderitem.FieldSellerID)
 	}
 	if m.product_name != nil {
 		fields = append(fields, orderitem.FieldProductName)
@@ -1851,6 +1904,8 @@ func (m *OrderItemMutation) Field(name string) (ent.Value, bool) {
 		return m.ProductID()
 	case orderitem.FieldVariantID:
 		return m.VariantID()
+	case orderitem.FieldSellerID:
+		return m.SellerID()
 	case orderitem.FieldProductName:
 		return m.ProductName()
 	case orderitem.FieldVariantDescription:
@@ -1880,6 +1935,8 @@ func (m *OrderItemMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldProductID(ctx)
 	case orderitem.FieldVariantID:
 		return m.OldVariantID(ctx)
+	case orderitem.FieldSellerID:
+		return m.OldSellerID(ctx)
 	case orderitem.FieldProductName:
 		return m.OldProductName(ctx)
 	case orderitem.FieldVariantDescription:
@@ -1928,6 +1985,13 @@ func (m *OrderItemMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetVariantID(v)
+		return nil
+	case orderitem.FieldSellerID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSellerID(v)
 		return nil
 	case orderitem.FieldProductName:
 		v, ok := value.(string)
@@ -2040,6 +2104,9 @@ func (m *OrderItemMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *OrderItemMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(orderitem.FieldSellerID) {
+		fields = append(fields, orderitem.FieldSellerID)
+	}
 	if m.FieldCleared(orderitem.FieldVariantDescription) {
 		fields = append(fields, orderitem.FieldVariantDescription)
 	}
@@ -2060,6 +2127,9 @@ func (m *OrderItemMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *OrderItemMutation) ClearField(name string) error {
 	switch name {
+	case orderitem.FieldSellerID:
+		m.ClearSellerID()
+		return nil
 	case orderitem.FieldVariantDescription:
 		m.ClearVariantDescription()
 		return nil
@@ -2085,6 +2155,9 @@ func (m *OrderItemMutation) ResetField(name string) error {
 		return nil
 	case orderitem.FieldVariantID:
 		m.ResetVariantID()
+		return nil
+	case orderitem.FieldSellerID:
+		m.ResetSellerID()
 		return nil
 	case orderitem.FieldProductName:
 		m.ResetProductName()

@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+    <PropertyGroup>
+        <TargetFramework>net9.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <RootNamespace>asp_wallet</RootNamespace>
+        <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Apache.Avro" Version="1.12.1"/>
+        <PackageReference Include="Confluent.Kafka" Version="2.8.0"/>
+        <PackageReference Include="FluentValidation" Version="12.0.0"/>
+        <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.0.0"/>
+        <PackageReference Include="Google.Protobuf" Version="3.30.2"/>
+        <PackageReference Include="Grpc.AspNetCore" Version="2.71.0"/>
+        <PackageReference Include="Grpc.Tools" Version="2.71.0">
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="9.0.2"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.2"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.2">
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="..\.dockerignore">
+            <Link>.dockerignore</Link>
+        </Content>
+    </ItemGroup>
+    <ItemGroup>
+        <Protobuf Include="..\.proto\Wallet.proto">
+            <GrpcServices>Both</GrpcServices>
+            <Access>Public</Access>
+            <ProtoCompile>True</ProtoCompile>
+            <CompileOutputs>True</CompileOutputs>
+            <OutputDir>obj\Debug\net9.0\</OutputDir>
+            <Generator>MSBuild:Compile</Generator>
+        </Protobuf>
+    </ItemGroup>
+    <ItemGroup>
+        <None Include="..\.avro\order.created.avsc" Link=".avro\order.created.avsc"/>
+        <None Include="..\.avro\order.placed.avsc" Link=".avro\order.placed.avsc"/>
+        <None Include="..\.avro\stock.reduction.fail.avsc" Link=".avro\stock.reduction.fail.avsc"/>
+        <None Include="..\.avro\payment.success.avsc" Link=".avro\payment.success.avsc"/>
+        <None Include="..\.avro\payment.fail.avsc" Link=".avro\payment.fail.avsc"/>
+    </ItemGroup>
+
+    <Target Name="GenerateAvroCode" BeforeTargets="BeforeBuild">
+        <Message Text="Generating Avro classes from schemas..." Importance="High"/>
+        <MakeDir Directories="$(ProjectDir)Generated/Avro" Condition="!Exists('$(ProjectDir)Generated/Avro')"/>
+        <Exec Command="dotnet avrogen -s &quot;%(None.Identity)&quot; Generated/Avro"
+              WorkingDirectory="$(ProjectDir)"
+              Condition=" '%(None.Extension)' == '.avsc' "
+              ContinueOnError="false"/>
+    </Target>
+</Project>

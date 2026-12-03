@@ -3,6 +3,7 @@ pub mod inventory_client;
 pub mod order_client;
 pub mod product_client;
 pub mod user_client;
+pub mod wallet_client;
 
 /// Macro that wraps a gRPC call with automatic reconnect-and-retry on transient failures.
 ///

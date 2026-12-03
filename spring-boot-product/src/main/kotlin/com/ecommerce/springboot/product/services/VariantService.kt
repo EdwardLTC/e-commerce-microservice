@@ -35,6 +35,7 @@ final class VariantService(
                         .setMediaUrl(it.mediaUrl)
                         .setProductId(it.productId.toString())
                         .setProductName(it.productName)
+                        .setSellerId(it.sellerId)
                         .build()
                 )
             }

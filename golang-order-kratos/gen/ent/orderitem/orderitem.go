@@ -23,6 +23,8 @@ const (
 	FieldProductID = "product_id"
 	// FieldVariantID holds the string denoting the variant_id field in the database.
 	FieldVariantID = "variant_id"
+	// FieldSellerID holds the string denoting the seller_id field in the database.
+	FieldSellerID = "seller_id"
 	// FieldProductName holds the string denoting the product_name field in the database.
 	FieldProductName = "product_name"
 	// FieldVariantDescription holds the string denoting the variant_description field in the database.
@@ -55,6 +57,7 @@ var Columns = []string{
 	FieldUpdatedAt,
 	FieldProductID,
 	FieldVariantID,
+	FieldSellerID,
 	FieldProductName,
 	FieldVariantDescription,
 	FieldUnitPrice,
@@ -129,6 +132,11 @@ func ByProductID(opts ...sql.OrderTermOption) OrderOption {
 // ByVariantID orders the results by the variant_id field.
 func ByVariantID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldVariantID, opts...).ToFunc()
+}
+
+// BySellerID orders the results by the seller_id field.
+func BySellerID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSellerID, opts...).ToFunc()
 }
 
 // ByProductName orders the results by the product_name field.

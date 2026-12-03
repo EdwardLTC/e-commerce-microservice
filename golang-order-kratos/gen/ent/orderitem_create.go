@@ -62,6 +62,20 @@ func (_c *OrderItemCreate) SetVariantID(v uuid.UUID) *OrderItemCreate {
 	return _c
 }
 
+// SetSellerID sets the "seller_id" field.
+func (_c *OrderItemCreate) SetSellerID(v uuid.UUID) *OrderItemCreate {
+	_c.mutation.SetSellerID(v)
+	return _c
+}
+
+// SetNillableSellerID sets the "seller_id" field if the given value is not nil.
+func (_c *OrderItemCreate) SetNillableSellerID(v *uuid.UUID) *OrderItemCreate {
+	if v != nil {
+		_c.SetSellerID(*v)
+	}
+	return _c
+}
+
 // SetProductName sets the "product_name" field.
 func (_c *OrderItemCreate) SetProductName(v string) *OrderItemCreate {
 	_c.mutation.SetProductName(v)
@@ -287,6 +301,10 @@ func (_c *OrderItemCreate) createSpec() (*OrderItem, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.VariantID(); ok {
 		_spec.SetField(orderitem.FieldVariantID, field.TypeUUID, value)
 		_node.VariantID = value
+	}
+	if value, ok := _c.mutation.SellerID(); ok {
+		_spec.SetField(orderitem.FieldSellerID, field.TypeUUID, value)
+		_node.SellerID = &value
 	}
 	if value, ok := _c.mutation.ProductName(); ok {
 		_spec.SetField(orderitem.FieldProductName, field.TypeString, value)

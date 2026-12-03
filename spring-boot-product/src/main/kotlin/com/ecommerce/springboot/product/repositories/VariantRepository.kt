@@ -48,6 +48,7 @@ class VariantRepository(
             val mediaUrl: String?,
             val productId: UUID,
             val productName: String,
+            val sellerId: String,
         )
     }
 
@@ -128,7 +129,7 @@ class VariantRepository(
 
         return VariantsTable
             .leftJoin(ProductsTable, onColumn = { product }, otherColumn = { id })
-            .select(VariantsTable.columns + listOf(ProductsTable.id, ProductsTable.name))
+            .select(VariantsTable.columns + listOf(ProductsTable.id, ProductsTable.name, ProductsTable.sellerId))
             .where { VariantsTable.id inList variantIds }
             .map { row ->
                 VariantWithProduct(
@@ -140,6 +141,7 @@ class VariantRepository(
                     mediaUrl = row[VariantsTable.mediaUrl],
                     productId = row[ProductsTable.id].value,
                     productName = row[ProductsTable.name],
+                    sellerId = row[ProductsTable.sellerId],
                 )
             }
     }
