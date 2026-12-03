@@ -51,3 +51,13 @@ pub struct UserProfileResponse {
     /// User email address
     pub email: String,
 }
+
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct VerifyTokenResponse {
+    /// Authenticated user ID
+    pub user_id: String,
+    /// Authenticated user email
+    pub email: String,
+    /// Active session ID
+    pub session_id: String,
+}

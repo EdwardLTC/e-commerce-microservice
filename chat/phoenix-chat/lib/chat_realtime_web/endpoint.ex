@@ -2,7 +2,7 @@ defmodule ChatRealtimeWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :chat_realtime
 
   socket("/socket", ChatRealtimeWeb.UserSocket,
-    websocket: true,
+    websocket: [connect_info: [:x_headers]],
     longpoll: false
   )
 

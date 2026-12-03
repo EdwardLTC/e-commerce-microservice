@@ -12,6 +12,10 @@ mod users;
 
 use std::net::SocketAddr;
 
+use axum::body::Body;
+use axum::http::{header, Method, Request, StatusCode};
+use axum::middleware::{self as axum_middleware, Next};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Json;
 use axum::Router;
@@ -75,6 +79,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .merge(products::router())
         .merge(orders::router())
         .merge(inventory::router())
+        .layer(axum_middleware::from_fn(cors_middleware))
         // Share state
         .with_state(app_state.clone());
 
@@ -113,4 +118,24 @@ pub async fn health_check() -> (axum::http::StatusCode, Json<serde_json::Value>)
             "service": "rust-api-gateway",
         })),
     )
+}
+
+async fn cors_middleware(req: Request<Body>, next: Next) -> Response {
+    let mut response = if req.method() == Method::OPTIONS {
+        StatusCode::NO_CONTENT.into_response()
+    } else {
+        next.run(req).await
+    };
+
+    let headers = response.headers_mut();
+    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".parse().unwrap());
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        "GET, POST, PUT, DELETE, OPTIONS".parse().unwrap(),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        "Authorization, Content-Type".parse().unwrap(),
+    );
+    response
 }

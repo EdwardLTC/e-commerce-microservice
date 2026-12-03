@@ -208,6 +208,26 @@ pub async fn change_password(
     Ok(StatusCode::OK)
 }
 
+#[utoipa::path(
+    get,
+    path = "/auth/verify",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "Token is valid", body = VerifyTokenResponse),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+    ),
+)]
+pub async fn verify_token(
+    AuthenticatedUser(claims): AuthenticatedUser,
+) -> Json<VerifyTokenResponse> {
+    Json(VerifyTokenResponse {
+        user_id: claims.id,
+        email: claims.email,
+        session_id: claims.sid,
+    })
+}
+
 fn create_access_token(
     state: &AppState,
     user_id: &str,

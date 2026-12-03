@@ -15,4 +15,8 @@ if config_env() == :prod do
   config :chat_realtime,
          :message_writer_grpc_address,
          System.get_env("MESSAGE_WRITER_GRPC_ADDRESS", "message-writer:50051")
+
+  config :chat_realtime,
+         :auth_gateway_url,
+         System.get_env("AUTH_GATEWAY_URL", "http://rust-api-gateway:3000")
 end

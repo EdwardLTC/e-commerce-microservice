@@ -71,12 +71,22 @@
 
 <div class="panel">
     <div class="row">
+        <input id="gatewayUrl" value="http://localhost:3000" placeholder="Gateway URL" style="max-width:200px" />
+        <input id="loginEmail" type="email" placeholder="Email" />
+        <input id="loginPassword" type="password" placeholder="Password" onkeydown="if(event.key==='Enter') loginGateway()" />
+        <button id="loginBtn" onclick="loginGateway()">Login</button>
+    </div>
+    <small id="authStatus">Đăng nhập qua API Gateway để lấy <code>access_token</code> (hoặc dán token trực tiếp bên dưới).</small>
+</div>
+
+<div class="panel">
+    <div class="row">
         <input id="wsUrl" value="" placeholder="WebSocket URL" />
-        <input id="userId" value="" placeholder="user_id" style="max-width:160px" />
+        <input id="authToken" value="" placeholder="Bearer access_token (auto-filled after Login)" />
         <button id="connectBtn" onclick="toggleConnection()">Connect</button>
         <span id="connStatus" class="status offline">offline</span>
     </div>
-    <small>Sửa URL nếu backend chạy port khác. Đang gửi param <code>?user_id=&lt;userId&gt;</code> theo UserSocket hiện tại (auth thật thì thêm field token khi bật lại issuer verify). Phoenix heartbeat and automatic reconnect are enabled.</small>
+    <small>Sửa URL nếu backend chạy port khác. Gửi param <code>?token=&lt;access_token&gt;</code> để Phoenix xác thực với API Gateway (<code>/auth/verify</code>). Phoenix heartbeat and automatic reconnect are enabled.</small>
 </div>
 
 <div class="panel">
@@ -103,6 +113,7 @@
 
 <script>
     let ws = null;
+    let currentUserId = '';
     let ref = 0;
     let shouldStayConnected = false;
     let reconnectAttempts = 0;
@@ -133,12 +144,62 @@
       } else {
         field.value = 'ws://localhost:4001/socket/websocket';
       }
-      const userIdField = document.getElementById('userId');
-
-        if (!userIdField.value) {
-            userIdField.value = 'user_' + Math.floor(Math.random() * 1000);
-        }
     })();
+
+    function decodeJwtSub(token) {
+      try {
+        const parts = token.split('.');
+        if (parts.length < 2) return '';
+        const payloadB64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const claims = JSON.parse(atob(payloadB64));
+        return claims && claims.sub ? String(claims.sub) : '';
+      } catch (_e) {
+        return '';
+      }
+    }
+
+    async function loginGateway() {
+      const gatewayUrl = document.getElementById('gatewayUrl').value.trim().replace(/\/+$/, '');
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      const authStatus = document.getElementById('authStatus');
+      const loginBtn = document.getElementById('loginBtn');
+
+      if (!gatewayUrl || !email || !password) {
+        authStatus.textContent = 'Nhập đủ Gateway URL, email và password.';
+        return;
+      }
+
+      loginBtn.disabled = true;
+      authStatus.textContent = 'Đang đăng nhập...';
+
+      try {
+        const resp = await fetch(`${gatewayUrl}/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.access_token) {
+          const msg = data.message || data.error || `HTTP ${resp.status}`;
+          authStatus.textContent = `Đăng nhập thất bại: ${msg}`;
+          log('msg-err', 'auth', `Login failed: ${msg}`);
+          return;
+        }
+
+        document.getElementById('authToken').value = data.access_token;
+        currentUserId = decodeJwtSub(data.access_token);
+        authStatus.textContent = currentUserId
+          ? `Đã đăng nhập (user_id: ${currentUserId}). Nhấn Connect để kết nối socket.`
+          : 'Đã lấy access_token. Nhấn Connect để kết nối socket.';
+        log('msg-sys', 'auth', `Logged in as ${email}${currentUserId ? ` (${currentUserId})` : ''}`);
+      } catch (error) {
+        authStatus.textContent = `Lỗi kết nối Gateway: ${error.message}`;
+        log('msg-err', 'auth', `Login request error: ${error.message}`);
+      } finally {
+        loginBtn.disabled = false;
+      }
+    }
 
     function clearLog() {
       document.getElementById('log').innerHTML = '';
@@ -171,7 +232,7 @@
       connectBtn.className = shouldStayConnected ? 'secondary' : '';
 
       document.getElementById('wsUrl').disabled = shouldStayConnected;
-      document.getElementById('userId').disabled = shouldStayConnected;
+      document.getElementById('authToken').disabled = shouldStayConnected;
 
       document.querySelectorAll('.requires-conn').forEach(el => {
         el.disabled = !online;
@@ -223,12 +284,21 @@
       }
 
       const baseUrl = document.getElementById('wsUrl').value;
-      const userId = document.getElementById('userId').value;
+      const token = document.getElementById('authToken').value.trim();
+      currentUserId = decodeJwtSub(token);
+
+      if (!token) {
+        shouldStayConnected = false;
+        setStatus(false, 'offline');
+        log('msg-err', 'socket', 'Cần đăng nhập hoặc nhập access_token trước khi Connect');
+        return;
+      }
+
       let connection;
 
       try {
         const url = new URL(baseUrl);
-        url.searchParams.set('user_id', userId);
+        url.searchParams.set('token', token);
         url.searchParams.set('vsn', '2.0.0');
         connection = new WebSocket(url.toString());
       } catch (error) {
@@ -255,7 +325,7 @@
         }, 30_000);
 
         setStatus(true);
-        log('msg-sys', 'socket', `Connected as ${userId}`);
+        log('msg-sys', 'socket', `Connected${currentUserId ? ` as ${currentUserId}` : ''}`);
         startHeartbeat(connection);
         joinUserChannel();
       };
@@ -373,8 +443,11 @@
     }
 
     function joinUserChannel() {
-      const userId = document.getElementById('userId').value;
-      const topic = `users:${userId}`;
+      if (!currentUserId) {
+        log('msg-err', 'join', 'Không tìm thấy sub trong JWT để join users:<id>');
+        return;
+      }
+      const topic = `users:${currentUserId}`;
       const r = nextRef();
       userChannelTopic = topic;
       pendingActions[r] = { type: 'join-user', topic, joinRef: r };
@@ -385,12 +458,11 @@
 
     function openChat() {
       const peerUserId = document.getElementById('peerUserId').value.trim();
-      const userId = document.getElementById('userId').value.trim();
       if (!peerUserId) {
         log('msg-err', 'error', 'Enter the other user ID first');
         return;
       }
-      if (peerUserId === userId) {
+      if (currentUserId && peerUserId === currentUserId) {
         log('msg-err', 'error', 'You cannot start a chat with yourself');
         return;
       }

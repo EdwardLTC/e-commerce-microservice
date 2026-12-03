@@ -17,3 +17,7 @@ config :phoenix, :plug_init_mode, :runtime
 config :chat_realtime,
        :message_writer_grpc_address,
        System.get_env("MESSAGE_WRITER_GRPC_ADDRESS") || "localhost:50051"
+
+config :chat_realtime,
+       :auth_gateway_url,
+       System.get_env("AUTH_GATEWAY_URL") || "http://localhost:3000"
