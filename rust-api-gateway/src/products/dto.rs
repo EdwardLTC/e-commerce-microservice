@@ -58,8 +58,6 @@ pub struct CreateVariantRequest {
     pub sku: String,
     /// Variant price
     pub price: f64,
-    /// Stock quantity
-    pub stock: i32,
     /// Media URL for the variant
     #[serde(default)]
     pub media_url: Option<String>,

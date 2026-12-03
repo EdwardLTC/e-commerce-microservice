@@ -1,0 +1,43 @@
+[workspace]
+members = [".", "migration"]
+resolver = "2"
+
+[package]
+name = "rust-inventory"
+version = "0.1.0"
+edition = "2021"
+default-run = "rust-inventory"
+
+[[bin]]
+name = "rust-inventory"
+path = "src/bin/main.rs"
+
+[dependencies]
+loco-rs = { version = "1.4", features = ["with-db", "db-postgres"] }
+migration = { path = "migration" }
+
+axum = "0.8"
+async-trait = "0.1"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+base64 = "0.22"
+dotenvy = "0.15"
+
+# SeaORM (aligned with Loco 1.4)
+sea-orm = { version = "2.0", features = ["sqlx-postgres", "runtime-tokio-rustls", "with-uuid", "with-chrono"] }
+
+# gRPC (Tonic)
+tonic = "0.14"
+prost = "0.14"
+tonic-prost = "0.14"
+
+# Kafka + Avro
+rdkafka = { version = "0.37", features = ["cmake-build", "tokio"] }
+apache-avro = "0.17"
+
+[build-dependencies]
+tonic-prost-build = "0.14"

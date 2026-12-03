@@ -78,7 +78,6 @@ final class ProductService(private val productRepository: ProductRepository) : P
                             .setSku(variant.sku ?: "")
                             .setPrice(variant.price)
                             .setSalePrice(variant.salePrice ?: 0.0)
-                            .setStock(variant.stock)
                             .setStatus(variant.status)
                             .setMediaUrl(variant.mediaUrl ?: "")
                             .addAllSelectedOptions(

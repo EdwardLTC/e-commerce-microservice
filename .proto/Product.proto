@@ -114,7 +114,7 @@ message CreateVariantRequest {
   google.protobuf.StringValue productId = 1;
   google.protobuf.StringValue sku = 2;
   google.protobuf.DoubleValue price = 3;
-  google.protobuf.Int32Value stock = 4;
+  reserved 4;
   google.protobuf.StringValue mediaUrl = 5;
   repeated string options = 6;
 }
@@ -135,7 +135,7 @@ message GetVariantsResponse {
      string sku = 2;
      double price = 3;
      double salePrice = 4;
-     int32 stock = 5;
+     reserved 5;
      string mediaUrl = 6;
      string productId = 7;
      string productName = 8;
@@ -176,7 +176,7 @@ message Variant {
   string sku = 2;
   double price = 3;
   double salePrice = 4;
-  int32 stock = 5;
+  reserved 5;
   string status = 6;
   string mediaUrl = 7;
   repeated SelectedOption selectedOptions = 8;

@@ -27,7 +27,6 @@ class VariantRepository(
             val sku: String?,
             val price: Double,
             val salePrice: Double?,
-            val stock: Int,
             val status: String,
             val mediaUrl: String?,
             val weight: Double?,
@@ -45,7 +44,6 @@ class VariantRepository(
             val sku: String?,
             val price: Double,
             val salePrice: Double,
-            val stock: Int,
             val status: String,
             val mediaUrl: String?,
             val productId: UUID,
@@ -70,7 +68,6 @@ class VariantRepository(
                 row[product] = request.productId
                 row[sku] = request.sku
                 row[price] = request.price
-                row[stock] = request.stock
                 row[mediaUrl] = request.mediaUrl
                 row[weight] = request.weight
                 row[dimensions] = request.dimensions
@@ -104,7 +101,6 @@ class VariantRepository(
                         sku = row[VariantsTable.sku],
                         price = row[VariantsTable.price].toDouble(),
                         salePrice = row[VariantsTable.salePrice]?.toDouble(),
-                        stock = row[VariantsTable.stock],
                         status = row[VariantsTable.status].name,
                         mediaUrl = row[VariantsTable.mediaUrl],
                         weight = row[VariantsTable.weight]?.toDouble(),
@@ -140,7 +136,6 @@ class VariantRepository(
                     sku = row[VariantsTable.sku],
                     price = row[VariantsTable.price].toDouble(),
                     salePrice = row[VariantsTable.salePrice]?.toDouble() ?: 0.0,
-                    stock = row[VariantsTable.stock],
                     status = row[VariantsTable.status].name,
                     mediaUrl = row[VariantsTable.mediaUrl],
                     productId = row[ProductsTable.id].value,

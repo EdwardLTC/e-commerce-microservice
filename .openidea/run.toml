@@ -5,3 +5,13 @@ kind = "docker-compose"
 command = "docker compose -f compose.yaml up"
 params = { connection = "default", files = "compose.yaml" }
 stop-command = "docker compose -f compose.yaml down"
+
+[[configurations]]
+id = "user:ef62ee701"
+name = "rust-inventory: cargo run rust-inventory"
+kind = "cargo"
+command = "cargo"
+args = ["run", "--", "start"]
+module = "rust-api-gateway"
+cwd = "rust-inventory"
+debug-adapter = "codelldb"

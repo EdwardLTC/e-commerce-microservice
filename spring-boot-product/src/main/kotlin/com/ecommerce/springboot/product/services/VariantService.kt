@@ -11,10 +11,13 @@ import com.ecommerce.springboot.product.v1.VariantServiceGrpcKt.VariantServiceCo
 import net.devh.boot.grpc.server.service.GrpcService
 
 @GrpcService
-final class VariantService(private val variantRepository: VariantRepository) : VariantServiceCoroutineImplBase() {
+final class VariantService(
+    private val variantRepository: VariantRepository,
+) : VariantServiceCoroutineImplBase() {
     override suspend fun createVariant(request: CreateVariantRequest): CreateVariantResponse =
         safeValidatedCall(request, CreateVariantDto) { dto ->
-            return@safeValidatedCall CreateVariantResponse.newBuilder().setId(variantRepository.create(dto).toString())
+            val variantId = variantRepository.create(dto)
+            return@safeValidatedCall CreateVariantResponse.newBuilder().setId(variantId.toString())
                 .build()
         }
 
@@ -29,7 +32,6 @@ final class VariantService(private val variantRepository: VariantRepository) : V
                         .setSku(it.sku)
                         .setPrice(it.price)
                         .setSalePrice(it.salePrice)
-                        .setStock(it.stock)
                         .setMediaUrl(it.mediaUrl)
                         .setProductId(it.productId.toString())
                         .setProductName(it.productName)

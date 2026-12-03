@@ -10,6 +10,7 @@ pub struct AppConfig {
     pub user_service_url: String,
     pub product_service_url: String,
     pub order_service_url: String,
+    pub inventory_service_url: String,
 }
 
 impl AppConfig {
@@ -62,6 +63,7 @@ impl AppConfig {
             user_service_url: env_var("USER_SERVICE_URL", "http://localhost:5232"),
             product_service_url: env_var("PRODUCT_SERVICE_URL", "http://localhost:2003"),
             order_service_url: env_var("ORDER_SERVICE_URL", "http://localhost:2000"),
+            inventory_service_url: env_var("INVENTORY_SERVICE_URL", "http://localhost:2004"),
         })
     }
 }

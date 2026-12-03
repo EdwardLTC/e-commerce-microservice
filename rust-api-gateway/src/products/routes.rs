@@ -1,11 +1,34 @@
+use std::collections::HashMap;
+
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
+use tracing::warn;
 
 use crate::error::AppError;
 use crate::middleware::AuthenticatedUser;
 use crate::products::dto::*;
 use crate::state::AppState;
+
+async fn fetch_stock_map(state: &AppState, variant_ids: Vec<String>) -> HashMap<String, i32> {
+    if variant_ids.is_empty() {
+        return HashMap::new();
+    }
+    match state
+        .inventory_client
+        .get_stock_by_variant_ids(variant_ids)
+        .await
+    {
+        Ok(items) => items
+            .into_iter()
+            .map(|item| (item.variant_id, item.available_quantity))
+            .collect(),
+        Err(err) => {
+            warn!("Failed to fetch stock from inventory service: {}", err);
+            HashMap::new()
+        }
+    }
+}
 
 #[utoipa::path(
     get,
@@ -66,6 +89,8 @@ pub async fn get_product_by_id(
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
     let detail = state.product_client.get_product_detail(&id).await?;
+    let variant_ids: Vec<String> = detail.variants.iter().map(|v| v.id.clone()).collect();
+    let stock_map = fetch_stock_map(&state, variant_ids).await;
 
     let json = serde_json::json!({
         "id": detail.id,
@@ -91,13 +116,19 @@ pub async fn get_product_by_id(
             })
         }).collect::<Vec<_>>(),
         "variants": detail.variants.iter().map(|v| {
+            let live_stock = stock_map.get(&v.id).copied().unwrap_or(0);
+            let derived_status = if v.status == "ACTIVE" && live_stock <= 0 {
+                "OUT_OF_STOCK"
+            } else {
+                v.status.as_str()
+            };
             serde_json::json!({
                 "id": v.id,
                 "sku": v.sku,
                 "price": v.price,
                 "salePrice": v.sale_price,
-                "stock": v.stock,
-                "status": v.status,
+                "stock": live_stock,
+                "status": derived_status,
                 "mediaUrl": v.media_url,
                 "selectedOptions": v.selected_options.iter().map(|so| {
                     serde_json::json!({
@@ -132,6 +163,9 @@ pub async fn get_variants_by_ids(
         .await
         .map_err(|e| AppError::Internal(format!("Product service error: {}", e)))?;
 
+    let variant_ids: Vec<String> = variants.iter().map(|v| v.id.clone()).collect();
+    let stock_map = fetch_stock_map(&state, variant_ids).await;
+
     let json_variants: Vec<serde_json::Value> = variants
         .iter()
         .map(|v| {
@@ -140,7 +174,7 @@ pub async fn get_variants_by_ids(
                 "sku": v.sku,
                 "price": v.price,
                 "salePrice": v.sale_price,
-                "stock": v.stock,
+                "stock": stock_map.get(&v.id).copied().unwrap_or(0),
                 "mediaUrl": v.media_url,
             })
         })
@@ -352,7 +386,6 @@ pub async fn create_variant(
             &product_id,
             &req.sku,
             req.price,
-            req.stock,
             req.media_url,
             req.options,
         )

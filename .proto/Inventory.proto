@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package com.ecommerce.rust.inventory.v1;
+
+option go_package = "e-commerce-microservice/rust-inventory/gen;pb";
+
+service InventoryService {
+  rpc AdjustStock(AdjustStockRequest) returns (AdjustStockResponse);
+  rpc GetStockByVariantIds(GetStockByVariantIdsRequest) returns (GetStockByVariantIdsResponse);
+}
+
+message AdjustStockRequest {
+  string variant_id = 1;
+  int32 quantity_delta = 2;
+  string reason = 3;
+}
+
+message AdjustStockResponse {
+  string variant_id = 1;
+  int32 available_quantity = 2;
+  int32 reserved_quantity = 3;
+}
+
+message GetStockByVariantIdsRequest {
+  repeated string variant_ids = 1;
+}
+
+message GetStockByVariantIdsResponse {
+  repeated StockItem items = 1;
+}
+
+message StockItem {
+  string variant_id = 1;
+  int32 available_quantity = 2;
+  int32 reserved_quantity = 3;
+}

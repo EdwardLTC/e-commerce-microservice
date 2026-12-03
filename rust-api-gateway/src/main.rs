@@ -2,6 +2,7 @@ mod auth;
 mod config;
 mod error;
 mod grpc;
+mod inventory;
 mod middleware;
 mod orders;
 mod products;
@@ -18,6 +19,7 @@ use tracing::info;
 use utoipa::OpenApi;
 
 use crate::config::AppConfig;
+use crate::grpc::inventory_client::InventoryClient;
 use crate::grpc::order_client::OrdersClient;
 use crate::grpc::product_client::ProductsClient;
 use crate::grpc::user_client::UsersClient;
@@ -45,6 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let user_client = UsersClient::new(&config);
     let product_client = ProductsClient::new(&config);
     let order_client = OrdersClient::new(&config);
+    let inventory_client = InventoryClient::new(&config);
     info!("gRPC clients configured (connections will be established lazily)");
 
     // Create shared state
@@ -54,6 +57,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         user_client,
         product_client,
         order_client,
+        inventory_client,
     );
 
     // Build router
@@ -70,6 +74,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .merge(users::router())
         .merge(products::router())
         .merge(orders::router())
+        .merge(inventory::router())
         // Share state
         .with_state(app_state.clone());
 

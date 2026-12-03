@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::config::AppConfig;
+use crate::grpc::inventory_client::InventoryClient;
 use crate::grpc::order_client::OrdersClient;
 use crate::grpc::product_client::ProductsClient;
 use crate::grpc::user_client::UsersClient;
@@ -13,6 +14,7 @@ pub struct AppState {
     pub user_client: UsersClient,
     pub product_client: ProductsClient,
     pub order_client: OrdersClient,
+    pub inventory_client: InventoryClient,
 }
 
 impl AppState {
@@ -22,6 +24,7 @@ impl AppState {
         user_client: UsersClient,
         product_client: ProductsClient,
         order_client: OrdersClient,
+        inventory_client: InventoryClient,
     ) -> Self {
         Self {
             config: Arc::new(config),
@@ -29,6 +32,7 @@ impl AppState {
             user_client,
             product_client,
             order_client,
+            inventory_client,
         }
     }
 }

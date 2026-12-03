@@ -1,0 +1,23 @@
+logger:
+  enable: true
+  level: info
+  format: compact
+
+server:
+  port: 3004
+  host: http://localhost
+  binding: 0.0.0.0
+
+database:
+  uri: <%= get_env(name="DATABASE_URL", default="postgres://edward:postgres@localhost:5432/e_commerce_microservice?options=-csearch_path%3Dinventory,public") %>
+  enable_logging: false
+  min_connections: 2
+  max_connections: 20
+  connect_timeout: 5000
+  idle_timeout: 5000
+  auto_migrate: true
+  dangerously_truncate: false
+  dangerously_recreate: false
+
+workers:
+  mode: BackgroundAsync

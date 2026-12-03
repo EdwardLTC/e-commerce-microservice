@@ -134,8 +134,6 @@ pub struct CreateVariantRequest {
     pub sku: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(message, optional, tag = "3")]
     pub price: ::core::option::Option<f64>,
-    #[prost(message, optional, tag = "4")]
-    pub stock: ::core::option::Option<i32>,
     #[prost(message, optional, tag = "5")]
     pub media_url: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, repeated, tag = "6")]
@@ -172,8 +170,6 @@ pub mod get_variants_response {
         pub price: f64,
         #[prost(double, tag = "4")]
         pub sale_price: f64,
-        #[prost(int32, tag = "5")]
-        pub stock: i32,
         #[prost(string, tag = "6")]
         pub media_url: ::prost::alloc::string::String,
         #[prost(string, tag = "7")]
@@ -241,8 +237,6 @@ pub struct Variant {
     pub price: f64,
     #[prost(double, tag = "4")]
     pub sale_price: f64,
-    #[prost(int32, tag = "5")]
-    pub stock: i32,
     #[prost(string, tag = "6")]
     pub status: ::prost::alloc::string::String,
     #[prost(string, tag = "7")]

@@ -4,6 +4,7 @@ use crate::auth::dto::{
     AuthTokenResponse, ChangePasswordRequest, LoginRequest, RefreshTokenRequest, RegisterRequest,
     UserProfileResponse,
 };
+use crate::inventory::dto::{AdjustStockRequest, InventoryResponse};
 use crate::orders::dto::{
     CreateOrderItemRequest, CreateOrderRequest, CreateOrderResponse, GetOrdersQuery,
 };
@@ -40,6 +41,8 @@ use crate::products::dto::{
         crate::orders::routes::create_order,
         crate::orders::routes::get_order,
         crate::orders::routes::get_orders,
+        crate::inventory::routes::get_stock,
+        crate::inventory::routes::adjust_stock,
         crate::health_check
     ),
     components(schemas(
@@ -60,6 +63,8 @@ use crate::products::dto::{
         CreateOrderRequest,
         CreateOrderResponse,
         GetOrdersQuery,
+        AdjustStockRequest,
+        InventoryResponse,
         crate::error::ErrorResponse,
     ))
 )]

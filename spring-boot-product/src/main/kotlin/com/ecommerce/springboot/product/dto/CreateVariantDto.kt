@@ -18,11 +18,6 @@ data class CreateVariantDto(
     @field:Min(1000)
     val price: BigDecimal,
 
-    @field:NotNull
-    @field:NumberFormat
-    @field:Min(1)
-    val stock: Int,
-
     val mediaUrl: String?,
     val weight: BigDecimal? = null,
     val dimensions: String? = null,
@@ -36,7 +31,6 @@ data class CreateVariantDto(
                 ),
                 sku = request.sku.value.takeIf { it.isNotBlank() },
                 price = request.price.value.toBigDecimal(),
-                stock = request.stock.value,
                 mediaUrl = request.mediaUrl.value.takeIf { it.isNotBlank() },
                 options = request.optionsList.toSet().map { option -> UUID.fromString(option) },
             )

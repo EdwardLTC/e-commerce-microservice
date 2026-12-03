@@ -16,7 +16,8 @@ The order workflow demonstrates a choreography-based Saga: the order, inventory 
 | --- | --- | --- |
 | API Gateway | Rust, Axum, Tonic gRPC clients | HTTP API, JWT validation, Redis-backed login sessions, OpenAPI/Swagger UI, and proxying to commerce services |
 | Order Service | Go, Go-Kratos, Ent, PostgreSQL | Order creation and queries, variant and price validation, transactional outbox, and saga status updates |
-| Product Service | Kotlin, Spring Boot, Exposed, PostgreSQL | Product/variant catalog, stock reservation and compensation, Kafka consumer, and outbox publisher |
+| Product Service | Kotlin, Spring Boot, Exposed, PostgreSQL | Product/variant catalog and gRPC integration with Inventory Service |
+| Inventory Service | Rust, Loco.rs, SeaORM, Tonic, PostgreSQL | Stock levels (`available`/`reserved`), reservation lifecycle (`RESERVED`/`CONFIRMED`/`RELEASED`), audit movements, Kafka consumer, and outbox |
 | User Service | C#, ASP.NET Core, EF Core, PostgreSQL | User accounts, credential checks, wallet deduction, Kafka consumer, and payment-event outbox |
 | Realtime Chat | Elixir, Phoenix Channels | WebSocket connections, room membership checks, realtime delivery, and Avro event production |
 | Chat Message Writer | Go, Kafka client, Cassandra | Kafka consumer, durable chat history, room/block data, and gRPC room/history operations |
@@ -27,7 +28,7 @@ The Rust gateway serves its OpenAPI/Swagger UI at `/swagger-ui` and a health end
 ## 3. Communication Paths
 
 - **Commerce clients → gateway:** HTTP/JSON.
-- **Gateway → Order, Product, and User:** synchronous gRPC over Protobuf.
+- **Gateway (BFF) → Order, Product, Inventory, and User:** synchronous gRPC over Protobuf. The gateway aggregates product catalog data (`ProductService`) with live stock (`InventoryService`) for product and variant read endpoints.
 - **Order → Product:** gRPC variant lookup to validate IDs and current prices before accepting an order.
 - **User → Order:** gRPC order lookup to obtain the authoritative total before wallet deduction.
 - **Commerce events:** Kafka topics with Avro payloads drive the order Saga.
@@ -116,7 +117,8 @@ I would prioritize distributed tracing and structured logs across gRPC and Kafka
 
 - [Rust gateway bootstrap](../rust-api-gateway/src/main.rs), [authentication routes](../rust-api-gateway/src/auth/routes.rs), and [JWT/session middleware](../rust-api-gateway/src/middleware/mod.rs)
 - [Order creation and variant validation](../golang-order-kratos/internal/biz/order.go), [atomic order and outbox write](../golang-order-kratos/internal/data/order_repo.go), [order outbox dispatcher](../golang-order-kratos/internal/worker/outbox.go), and [saga event consumer](../golang-order-kratos/internal/worker/consumer.go)
-- [Product stock consumer](../spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/consumers/StockConsumer.kt), [stock repository](../spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/repositories/StockRepository.kt), and [outbox publisher](../spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/services/KafkaOutboxPublisher.kt)
+- [Inventory service logic (reservation, confirmation, release, TTL)](../rust-inventory/src/services/inventory_service.rs), [Inventory Kafka consumer](../rust-inventory/src/kafka/consumer.rs), [Inventory outbox publisher & sweeper](../rust-inventory/src/kafka/outbox_publisher.rs), and [Inventory gRPC server](../rust-inventory/src/grpc/inventory_service.rs)
+- [Product catalog gRPC services](../spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/services/ProductService.kt) and [Inventory gRPC client](../spring-boot-product/src/main/kotlin/com/ecommerce/springboot/product/clients/InventoryServiceClient.kt)
 - [User payment consumer](../asp-user/Consumers/UserConsumer.cs), [wallet and payment outbox handling](../asp-user/Services/UsersService.cs), and [user outbox dispatcher](../asp-user/Outbox/OutboxDispatchService.cs)
 - [Phoenix user channel](../chat/phoenix-chat/lib/chat_realtime_web/channels/user_channel.ex), [Phoenix chat gRPC client](../chat/phoenix-chat/lib/chat_realtime/room_validator.ex), [message-writer gRPC API](../chat/message-writer/internal/api/server.go), and [Cassandra store](../chat/message-writer/internal/db/store.go)
 - [Protobuf contracts](../.proto/) · [Avro event schemas](../.avro/) · [Updated system diagram](../public/system-overview.svg)

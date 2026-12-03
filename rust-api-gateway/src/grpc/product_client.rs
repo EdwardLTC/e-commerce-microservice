@@ -231,7 +231,6 @@ impl ProductsClient {
         product_id: &str,
         sku: &str,
         price: f64,
-        stock: i32,
         media_url: Option<String>,
         options: Vec<String>,
     ) -> Result<product::CreateVariantResponse, AppError> {
@@ -239,7 +238,6 @@ impl ProductsClient {
             product_id: Some(product_id.to_string()),
             sku: Some(sku.to_string()),
             price: Some(price),
-            stock: Some(stock),
             media_url,
             options,
         };

@@ -3,11 +3,12 @@
 ## Overview
 - This repository contains a polyglot e-commerce microservice system.
 - Main services:
-  - `nest-api-gateway-auth`: NestJS API gateway and auth layer
-  - `golang-order`: Go order service
-  - `spring-boot-product`: Kotlin/Spring Boot product service
-  - `asp-user`: ASP.NET user service
-  - `kmm-app`: Kotlin Multiplatform client app
+  - `rust-api-gateway`: Rust/Axum API gateway and auth layer
+  - `golang-order-kratos`: Go/Kratos order service
+  - `spring-boot-product`: Kotlin/Spring Boot product catalog service
+  - `rust-inventory`: Rust/Loco.rs inventory & stock reservation service
+  - `asp-user`: ASP.NET user & wallet service
+  - `compose-multiplatform-app`: Kotlin Multiplatform client app
 - Shared contracts live in `/.proto` and `/.avro`.
 
 ## Working Style
@@ -38,7 +39,15 @@
 - Uses Gradle Kotlin DSL.
 - Prefer the Gradle wrapper if present; otherwise use project-standard Gradle commands.
 - Typical validation commands are `./gradlew test` and `./gradlew build` when available.
-- This service consumes shared proto and avro definitions from the repository root.
+- This service owns the product catalog (products, options, variants); read-time stock aggregation happens in `rust-api-gateway` (BFF).
+
+### `rust-inventory`
+- Uses Rust + Loco.rs + SeaORM + Tonic gRPC + `rdkafka`.
+- Common commands:
+  - `cargo check`
+  - `cargo test`
+  - `cargo run -- start`
+- Owns the `inventory` PostgreSQL schema, `InventoryService` gRPC API, and Kafka stock reservation/release/confirm Saga.
 
 ### `asp-user`
 - ASP.NET Core service.

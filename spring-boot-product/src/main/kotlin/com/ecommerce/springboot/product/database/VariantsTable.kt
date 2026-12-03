@@ -20,7 +20,6 @@ object VariantsTable : UUIDTable("variants") {
     val sku = varchar("sku", 50).nullable()
     val price = decimal("price", 12, 2).check { it greaterEq BigDecimal.ZERO }
     val salePrice = decimal("sale_price", 12, 2).nullable().check { it greaterEq BigDecimal.ZERO or (it.isNull()) }
-    val stock = integer("stock").default(0).check { it greaterEq 0 }
     val status = customEnumeration(
         name = "status",
         sql = "variant_status",

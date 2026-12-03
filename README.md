@@ -37,7 +37,7 @@ A polyglot, event-driven e-commerce microservices platform demonstrating distrib
 In an e-commerce platform, operations such as order placement span multiple business domains: creating an order, verifying pricing, reserving inventory, and processing a customer's wallet balance. In a distributed environment, these steps cannot rely on a cross-service database transaction such as two-phase commit (2PC) without adding latency, availability, and coupling concerns.
 
 This system demonstrates:
-- **Polyglot services**: Rust/Axum for the HTTP gateway, Go for order processing and chat persistence, Kotlin/Spring Boot for product and inventory, ASP.NET Core for accounts and wallet operations, and Elixir/Phoenix for realtime chat.
+- **Polyglot services**: Rust/Axum for the HTTP gateway, Go for order processing and chat persistence, Kotlin/Spring Boot for the product catalog, Rust/Loco.rs for inventory & stock reservations, ASP.NET Core for accounts and wallet operations, and Elixir/Phoenix for realtime chat.
 - **Choreography-based Saga**: Services perform local transactions and react to Kafka domain events, with compensating actions for business failures.
 - **Transactional outbox**: Commerce services commit event records with business changes and publish them asynchronously.
 - **Shared contracts**: [Protocol Buffers](.proto/) define gRPC APIs; [Avro schemas](.avro/) define Kafka event payloads.
@@ -62,6 +62,7 @@ flowchart TD
     subgraph Services ["Core Business Microservices"]
         OrderSvc["Order Service\n(Go / Kratos + Ent)"]
         ProductSvc["Product Service\n(Kotlin / Spring Boot + Exposed)"]
+        InventorySvc["Inventory Service\n(Rust / Loco.rs + SeaORM)"]
         UserSvc["User Service\n(C# / ASP.NET Core 9 + EF Core)"]
         ChatWriter["Chat Message Writer\n(Go Kafka consumer + gRPC API)"]
     end
@@ -74,6 +75,7 @@ flowchart TD
     subgraph Storage ["Databases & Persistence"]
         PG_Order[("PostgreSQL\norders schema")]
         PG_Product[("PostgreSQL\nproducts schema")]
+        PG_Inventory[("PostgreSQL\ninventory schema")]
         PG_User[("PostgreSQL\nusers table")]
         Cassandra[("Apache Cassandra\nchat_messages")]
         Redis[("Redis\nAuth & Sessions")]
@@ -84,6 +86,7 @@ flowchart TD
 
     Gateway -->|gRPC| OrderSvc
     Gateway -->|gRPC| ProductSvc
+    Gateway -->|gRPC| InventorySvc
     Gateway -->|gRPC| UserSvc
     Gateway -.->|Tokens / Session| Redis
 
@@ -93,11 +96,12 @@ flowchart TD
 
     OrderSvc --> PG_Order
     ProductSvc --> PG_Product
+    InventorySvc --> PG_Inventory
     UserSvc --> PG_User
     ChatWriter --> Cassandra
 
     OrderSvc <==>|Avro Events| Kafka
-    ProductSvc <==>|Avro Events| Kafka
+    InventorySvc <==>|Avro Events| Kafka
     UserSvc <==>|Avro Events| Kafka
     PhoenixChat ==>|chat.messages.v1| Kafka
     Kafka ==>|chat.messages.v1| ChatWriter
@@ -112,7 +116,8 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | **API Gateway** | [Rust, Axum, and Tonic](rust-api-gateway/) | Redis | HTTP API, JWT/session handling, OpenAPI/Swagger UI, and gRPC clients |
 | **Order Service** | [Go-Kratos and Ent](golang-order-kratos/) | PostgreSQL | Order lifecycle, variant/price validation, outbox, and Saga event handling |
-| **Product Service** | [Kotlin, Spring Boot, and Exposed](spring-boot-product/) | PostgreSQL | Product catalog, stock reservation/compensation, Kafka consumer, and outbox |
+| **Product Service** | [Kotlin, Spring Boot, and Exposed](spring-boot-product/) | PostgreSQL | Product catalog, options, variants, and gRPC integration with Inventory Service |
+| **Inventory Service** | [Rust, Loco.rs, SeaORM, and Tonic](rust-inventory/) | PostgreSQL | Stock levels (`available`/`reserved`), deadlock-free reservation/confirmation/release, audit movements, and Kafka outbox |
 | **User Service** | [C#, ASP.NET Core, and EF Core](asp-user/) | PostgreSQL | User accounts, wallet deductions, Kafka consumer, and payment outbox |
 | **Phoenix Chat** | [Elixir and Phoenix Channels](chat/phoenix-chat/) | Realtime channel state | WebSocket connections, room membership, fanout, and Avro event production |
 | **Chat Message Writer** | Go | Cassandra | Kafka consumer, durable message history, and gRPC room/history/block operations |
@@ -135,13 +140,17 @@ The [Go-Kratos Order Service](golang-order-kratos/) uses Ent and PostgreSQL. It 
 
 ### 3. Product Service
 
-The [Kotlin Spring Boot Product Service](spring-boot-product/) uses Exposed and PostgreSQL for product/variant data and inventory. It consumes order and payment events, reserves stock or compensates by releasing it, and publishes results through its outbox.
+The [Kotlin Spring Boot Product Service](spring-boot-product/) uses Exposed and PostgreSQL (`products` schema) for product, option, and variant catalog data. Live stock aggregation for product/variant read endpoints happens in the Rust API Gateway (BFF).
 
-### 4. User & Payment Service
+### 4. Inventory Service
+
+The [Rust Loco.rs Inventory Service](rust-inventory/) uses SeaORM and PostgreSQL (`inventory` schema) to manage `available_quantity` and `reserved_quantity`, reservation lifecycles (`RESERVED` → `CONFIRMED` or `RELEASED`, plus `FAILED` and TTL expiration), and movement audit logs. It exposes a Tonic gRPC API (`InventoryService`), consumes `order.created`, `payment.success`, and `payment.fail`, and publishes stock results through its transactional outbox.
+
+### 5. User & Payment Service
 
 The [ASP.NET Core User Service](asp-user/) uses EF Core and PostgreSQL for accounts and wallet operations. After a stock-reservation success, it queries Order Service over gRPC for the authoritative total, deducts the wallet when funds are available, and emits a payment result through its outbox.
 
-### 5. Realtime Chat System
+### 6. Realtime Chat System
 
 The [chat subsystem](chat/README.md) contains two decoupled components:
 
@@ -259,11 +268,11 @@ sequenceDiagram
 
 | Topic Name | Event Schema | Publisher | Subscribers | Trigger / Action |
 | :--- | :--- | :--- | :--- | :--- |
-| `order.created` | [`order.created.avsc`](.avro/order.created.avsc) | Order Service | Product Service | Triggers stock reservation |
-| `stock.reduction.success` | [`stock.reduction.success.avsc`](.avro/stock.reduction.success.avsc) | Product Service | User Service | Triggers wallet deduction |
-| `stock.reduction.fail` | [`stock.reduction.fail.avsc`](.avro/stock.reduction.fail.avsc) | Product Service | Order Service | Records inventory failure |
-| `payment.success` | [`payment.success.avsc`](.avro/payment.success.avsc) | User Service | Order Service | Advances the order lifecycle |
-| `payment.fail` | [`payment.fail.avsc`](.avro/payment.fail.avsc) | User Service | Product Service, Order Service | Releases reserved stock and records payment failure |
+| `order.created` | [`order.created.avsc`](.avro/order.created.avsc) | Order Service | Inventory Service | Triggers deadlock-free stock reservation (`RESERVED`) |
+| `stock.reduction.success` | [`stock.reduction.success.avsc`](.avro/stock.reduction.success.avsc) | Inventory Service | User Service, Order Service | Triggers wallet deduction and updates order status |
+| `stock.reduction.fail` | [`stock.reduction.fail.avsc`](.avro/stock.reduction.fail.avsc) | Inventory Service | Order Service | Records inventory failure |
+| `payment.success` | [`payment.success.avsc`](.avro/payment.success.avsc) | User Service | Order Service, Inventory Service | Advances order lifecycle and confirms stock reservation (`CONFIRMED`) |
+| `payment.fail` | [`payment.fail.avsc`](.avro/payment.fail.avsc) | User Service | Inventory Service, Order Service | Releases reserved stock (`RELEASED`) and records payment failure |
 | `chat.messages.v1` | [`chat_message_sent.avsc`](.avro/chat_message_sent.avsc) | Phoenix Chat | Go Chat Message Writer | Persists chat messages asynchronously in Cassandra |
 
 ---
@@ -302,7 +311,7 @@ flowchart LR
 | Service | Outbox Table | Dispatcher Implementation |
 | :--- | :--- | :--- |
 | **Order Service** | `golang-order-kratos` | Go background dispatcher |
-| **Product Service** | `spring-boot-product` | Scheduled Kotlin publisher |
+| **Inventory Service** | `rust-inventory` | Rust/Tokio background outbox publisher |
 | **User Service** | `asp-user` | ASP.NET background service |
 
 ---
@@ -350,7 +359,10 @@ The gateway is available at `http://localhost:3000` (Swagger UI at `/swagger-ui`
 - [Rust API Gateway](rust-api-gateway/)
 - [Go Order Service](golang-order-kratos/)
 - [Kotlin Product Service](spring-boot-product/)
+- [Rust Inventory Service](rust-inventory/)
 - [ASP.NET User Service](asp-user/)
 - [Realtime chat subsystem](chat/README.md)
 
 For an interview-oriented walkthrough of the current architecture and Saga flow, see the [presentation guide](docs/interviewer-project-presentation.md).
+
+For the Frontend UI/UX and BFF API flow for creating a product with variants and managing inventory, see the [Seller Product Creation UI/UX Flow](docs/seller-product-creation-ui-ux-flow.md).
