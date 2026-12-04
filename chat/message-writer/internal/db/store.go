@@ -130,7 +130,7 @@ INSERT INTO chat_messages (
   body,
   sent_at,
   persisted_at
-) VALUES (?, ?, ?, ?, ?, ?) IF NOT EXISTS
+) VALUES (?, ?, ?, ?, ?, ?)
 `
 
 const insertRoomByPair = `
