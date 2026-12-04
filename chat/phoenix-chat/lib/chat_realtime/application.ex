@@ -39,6 +39,12 @@ defmodule ChatRealtime.Application do
         "\n🔗 Test client: http://localhost:#{port}/test_client.html\n",
         IO.ANSI.reset()
       ])
+
+      IO.puts([
+        IO.ANSI.green(),
+        "\n🔗 Test Chat client: http://localhost:#{port}/chat_client.html\n",
+        IO.ANSI.reset()
+      ])
     end
   end
 

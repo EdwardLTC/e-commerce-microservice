@@ -10,7 +10,7 @@ defmodule ChatRealtimeWeb.Endpoint do
     at: "/",
     from: :chat_realtime,
     gzip: false,
-    only: ~w(test_client.html)
+    only: ~w(test_client.html chat_client.html)
   )
 
   plug(Plug.RequestId)

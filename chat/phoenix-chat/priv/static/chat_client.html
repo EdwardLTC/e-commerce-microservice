@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat Realtime</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --line: #262b36;
+      --text: #e6e6e6;
+      --muted: #8b93a3;
+      --accent: #3a5cf5;
+      --ok: #4ade80;
+      --err: #f87171;
+      --warn: #facc15;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    input,
+    button {
+      font: inherit;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 9px 12px;
+    }
+
+    input {
+      width: 100%;
+      min-width: 0;
+    }
+
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    button.ghost {
+      background: transparent;
+      border-color: var(--line);
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    button:disabled,
+    input:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .error {
+      color: var(--err);
+      min-height: 20px;
+      font-size: 13px;
+    }
+
+    #loginView {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    #loginForm {
+      width: 100%;
+      max-width: 360px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 24px;
+      display: grid;
+      gap: 10px;
+    }
+
+    #loginForm h1 {
+      margin: 0 0 4px;
+      font-size: 20px;
+    }
+
+    details summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    details label {
+      display: block;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    #appView {
+      height: 100%;
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    aside {
+      border-right: 1px solid var(--line);
+      background: var(--panel);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .me {
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .grow {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .ellipsis {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--err);
+      margin-right: 5px;
+    }
+
+    .dot.online {
+      background: var(--ok);
+    }
+
+    .dot.connecting {
+      background: var(--warn);
+    }
+
+    .newchat {
+      padding: 10px 12px;
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    #roomList {
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .room {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      border-radius: 0;
+      padding: 10px 12px;
+      color: var(--text);
+      font-weight: 400;
+    }
+
+    .room:hover,
+    .room.active {
+      background: #222735;
+    }
+
+    .avatar {
+      flex: none;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #2f3b66;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .badge {
+      background: var(--accent);
+      border-radius: 20px;
+      font-size: 11px;
+      padding: 1px 7px;
+      font-weight: 700;
+    }
+
+    main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .empty {
+      margin: auto;
+      color: var(--muted);
+      text-align: center;
+      padding: 24px;
+    }
+
+    #chat {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #backBtn {
+      display: none;
+    }
+
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .day {
+      align-self: center;
+      margin: 10px 0;
+    }
+
+    .msg {
+      max-width: 70%;
+      align-self: flex-start;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .msg.mine {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    .bubble {
+      background: #232836;
+      border-radius: 16px;
+      padding: 8px 12px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .mine .bubble {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .msg.failed .bubble {
+      background: #5a2323;
+    }
+
+    .meta {
+      font-size: 11px;
+      color: var(--muted);
+      margin: 1px 4px 4px;
+    }
+
+    .link {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: #9fb4ff;
+      font-size: 11px;
+    }
+
+    #typing {
+      height: 20px;
+      padding: 0 16px;
+    }
+
+    #composer {
+      display: flex;
+      gap: 8px;
+      padding: 10px 14px 14px;
+      border-top: 1px solid var(--line);
+    }
+
+    #toast {
+      position: fixed;
+      left: 50%;
+      top: 12px;
+      transform: translateX(-50%);
+      background: #3a1414;
+      border: 1px solid var(--err);
+      border-radius: 8px;
+      padding: 8px 14px;
+      max-width: 90%;
+      z-index: 5;
+    }
+
+    #debug {
+      position: fixed;
+      right: 12px;
+      bottom: 70px;
+      width: min(520px, 92vw);
+      height: 300px;
+      background: #0a0b0e;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: auto;
+      padding: 8px;
+      font: 11px/1.5 Menlo, monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      z-index: 4;
+    }
+
+    @media (max-width:700px) {
+      #appView {
+        grid-template-columns: 1fr;
+      }
+
+      #appView.in-room aside {
+        display: none;
+      }
+
+      #appView:not(.in-room) main {
+        display: none;
+      }
+
+      #backBtn {
+        display: inline-block;
+      }
+
+      .msg {
+        max-width: 85%;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <section id="loginView">
+    <form id="loginForm">
+      <h1>Chat Realtime</h1>
+      <input id="email" type="email" placeholder="Email" autocomplete="username" required>
+      <input id="password" type="password" placeholder="Mật khẩu" autocomplete="current-password" required>
+      <details>
+        <summary>Cấu hình server</summary>
+        <label>Gateway URL <input id="gatewayUrl"></label>
+        <label>WebSocket URL <input id="wsUrl"></label>
+      </details>
+      <div id="loginError" class="error" role="alert"></div>
+      <button id="loginBtn" type="submit">Đăng nhập</button>
+    </form>
+  </section>
+
+  <section id="appView" hidden>
+    <aside>
+      <div class="me">
+        <div class="avatar" id="myAvatar"></div>
+        <div class="grow">
+          <div class="ellipsis" id="myName"></div>
+          <div class="muted"><span class="dot" id="dot"></span><span id="connText"></span></div>
+        </div>
+        <button class="ghost" id="copyIdBtn" title="Copy User ID của tôi">ID</button>
+        <button class="ghost" id="logoutBtn">Đăng xuất</button>
+      </div>
+      <form class="newchat" id="newChatForm">
+        <input id="peerInput" placeholder="User ID để chat" required>
+        <button id="newChatBtn">Chat</button>
+      </form>
+      <div id="roomList"></div>
+      <div style="padding:8px 12px"><button class="ghost" id="debugBtn">Log debug</button></div>
+    </aside>
+
+    <main>
+      <div class="empty" id="emptyState">Chọn một cuộc trò chuyện,<br>hoặc nhập User ID để bắt đầu.</div>
+      <div id="chat" hidden>
+        <header>
+          <button class="ghost" id="backBtn">←</button>
+          <div class="avatar" id="peerAvatar"></div>
+          <div class="grow">
+            <div class="ellipsis" id="peerName"></div>
+            <div class="muted" id="peerStatus"></div>
+          </div>
+          <button class="ghost" id="blockBtn"></button>
+        </header>
+        <div id="messages"></div>
+        <div id="typing" class="muted"></div>
+        <form id="composer">
+          <input id="msgInput" placeholder="Nhập tin nhắn..." autocomplete="off">
+          <button id="sendBtn">Gửi</button>
+        </form>
+      </div>
+    </main>
+  </section>
+
+  <div id="toast" hidden></div>
+  <div id="debug" hidden></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const HEARTBEAT_MS = 25000, REPLY_TIMEOUT_MS = 10000, TYPING_IDLE_MS = 2500, TYPING_EXPIRE_MS = 5000;
+
+    // ---------- State ----------
+    let session = null;          // { token, userId, email, wsUrl }
+    let rooms = {};              // roomId -> { roomId, peerId, preview, unread, ts, blocked }
+    let messages = {};           // roomId -> [ { key, id, sender, text, ts, status } ]
+    let activeRoomId = null;
+    let presence = {};           // userId -> số kết nối đang ở phòng hiện tại
+    let typingUsers = {};        // userId -> timeout
+    let peerReadId = null, lastReadSent = null, historyCursor = null;
+
+    // ---------- Helpers ----------
+    const store = {
+      get(area, key) {try {return JSON.parse(window[area].getItem(key));} catch {return null;} },
+      set(area, key, value) {try {window[area].setItem(key, JSON.stringify(value));} catch { } },
+      del(area, key) {try {window[area].removeItem(key);} catch { } }
+    };
+    const short = id => !id ? '?' : id.length > 18 ? id.slice(0, 8) + '…' + id.slice(-4) : id;
+    const el = (tag, cls, text) => {const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n;};
+    let toastTimer;
+    function toast(text) {
+      $('toast').textContent = text; $('toast').hidden = false;
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 4000);
+    }
+    function debug(dir, data) {
+      const box = $('debug');
+      box.append(el('div', '', `${new Date().toLocaleTimeString()} ${dir} ${JSON.stringify(data)}`));
+      while (box.childElementCount > 200) box.firstChild.remove();
+      box.scrollTop = box.scrollHeight;
+    }
+    const reasonOf = res => String(res?.reason ?? 'unknown').replace(/^:/, '');
+    function claims(token) {
+      try {
+        const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0))));
+      } catch {return {};}
+    }
+    const expired = token => {const exp = claims(token).exp; return !!exp && exp * 1000 <= Date.now();};
+
+    // ---------- Chuẩn hoá dữ liệu server (sửa ở đây nếu tên field khác) ----------
+    function parseTime(v) {
+      if (v == null) return Date.now();
+      if (typeof v === 'number' || /^\d+$/.test(v)) {const n = Number(v); return n < 1e12 ? n * 1000 : n;}
+      return Date.parse(v) || Date.now();
+    }
+    function normalize(m) {
+      const id = m.id ?? m.message_id ?? null;
+      return {
+        id: id == null ? null : String(id),
+        sender: String(m.sender_id ?? m.from ?? ''),
+        text: String(m.content ?? m.body ?? ''),
+        ts: parseTime(m.created_at ?? m.sent_at ?? m.inserted_at ?? m.timestamp),
+        status: 'sent'
+      };
+    }
+    const historyList = res => Array.isArray(res) ? res : res?.messages ?? res?.items ?? res?.data ?? [];
+    const historyNext = res => {const c = res?.next_cursor ?? res?.next_before ?? res?.next; return c && typeof c === 'object' ? c : null;};
+
+    // ---------- Phoenix socket (protocol 2.0) ----------
+    const sock = {
+      ws: null, ref: 0, want: false, attempts: 0, channels: {}, pending: {}, hb: null, hbRef: null, retry: null,
+
+      connect() {
+        this.want = true;
+        clearTimeout(this.retry);
+        if (!session) return;
+        if (expired(session.token)) return logout('Phiên đăng nhập đã hết hạn.');
+        setConn('connecting', 'Đang kết nối…');
+        let ws;
+        try {
+          const url = new URL(session.wsUrl);
+          url.searchParams.set('token', session.token);
+          url.searchParams.set('vsn', '2.0.0');
+          ws = new WebSocket(url);
+        } catch (e) {return toast('WebSocket URL không hợp lệ');}
+        this.ws = ws;
+        ws.onopen = () => {
+          this.attempts = 0;
+          setConn('online', 'Online');
+          this.hb = setInterval(() => this.heartbeat(), HEARTBEAT_MS);
+          joinUser();
+        };
+        ws.onmessage = e => {
+          if (this.ws !== ws) return;
+          let frame;
+          try {frame = JSON.parse(e.data);} catch {return;}
+          if (frame[2] !== 'phoenix') debug('←', frame);
+          this.receive(...frame);
+        };
+        ws.onclose = () => {
+          if (this.ws !== ws) return;
+          this.reset();
+          if (!this.want) return;
+          const delay = Math.min(30000, 1000 * 2 ** this.attempts++);
+          setConn('connecting', `Mất kết nối, thử lại sau ${delay / 1000}s`);
+          this.retry = setTimeout(() => this.connect(), delay);
+        };
+      },
+
+      reset() {
+        clearInterval(this.hb);
+        this.ws = null; this.hbRef = null; this.channels = {};
+        const waiting = Object.values(this.pending);
+        this.pending = {};
+        waiting.forEach(p => {clearTimeout(p.timer); p.done('timeout', {});});
+        clearLive();
+        updateControls();
+      },
+
+      disconnect() {
+        this.want = false;
+        clearTimeout(this.retry);
+        const ws = this.ws;
+        this.reset();
+        ws?.close(1000);
+        setConn('offline', 'Offline');
+      },
+
+      send(frame, done) {
+        if (this.ws?.readyState !== WebSocket.OPEN) return false;
+        const ref = frame[1];
+        if (done) {
+          this.pending[ref] = {done, timer: setTimeout(() => {delete this.pending[ref]; done('timeout', {});}, REPLY_TIMEOUT_MS)};
+        }
+        if (frame[2] !== 'phoenix') debug('→', frame);
+        this.ws.send(JSON.stringify(frame));
+        return true;
+      },
+
+      join(topic, done) {
+        const ref = String(++this.ref);
+        this.channels[topic] = {joinRef: ref, joined: false};
+        this.send([ref, ref, topic, 'phx_join', {}], (status, res) => {
+          const ch = this.channels[topic];
+          if (!ch || ch.joinRef !== ref) return;          // đã leave hoặc join lại
+          if (status === 'ok') ch.joined = true; else delete this.channels[topic];
+          done(status, res);
+          updateControls();
+        });
+      },
+
+      leave(topic) {
+        const ch = this.channels[topic];
+        if (!ch) return;
+        delete this.channels[topic];
+        this.send([ch.joinRef, String(++this.ref), topic, 'phx_leave', {}]);
+      },
+
+      push(topic, event, payload, done) {
+        const ch = this.channels[topic];
+        if (!ch?.joined) return false;
+        return this.send([ch.joinRef, String(++this.ref), topic, event, payload], done);
+      },
+
+      heartbeat() {
+        if (this.hbRef) return this.ws?.close(4000, 'heartbeat timeout');
+        this.hbRef = String(++this.ref);
+        this.send([null, this.hbRef, 'phoenix', 'heartbeat', {}]);
+      },
+
+      receive(joinRef, ref, topic, event, payload) {
+        if (topic === 'phoenix') {if (ref === this.hbRef) this.hbRef = null; return;}
+        if (event === 'phx_reply') {
+          const p = this.pending[ref];
+          if (!p) return;
+          clearTimeout(p.timer); delete this.pending[ref];
+          return p.done(payload.status, payload.response);
+        }
+        const ch = this.channels[topic];
+        if (!ch || (joinRef != null && joinRef !== ch.joinRef)) return;   // frame của lần join cũ
+        if (event === 'phx_error' || event === 'phx_close') {
+          delete this.channels[topic];
+          updateControls();
+          setTimeout(() => {
+            if (this.ws?.readyState !== WebSocket.OPEN || this.channels[topic]) return;
+            if (topic.startsWith('users:')) joinUser();
+            else if (topic === `rooms:${activeRoomId}`) joinRoom(activeRoomId);
+          }, 1500);
+          return;
+        }
+        onEvent(topic, event, payload);
+      }
+    };
+
+    const userTopic = () => `users:${session.userId}`;
+    const roomTopic = () => `rooms:${activeRoomId}`;
+    const userReady = () => !!(session && sock.channels[userTopic()]?.joined);
+    const roomReady = () => !!(activeRoomId && sock.channels[roomTopic()]?.joined);
+
+    function joinUser() {
+      sock.join(userTopic(), (status, res) => {
+        if (status !== 'ok') return toast(`Không join được kênh user: ${reasonOf(res)}`);
+        if (activeRoomId) joinRoom(activeRoomId);
+      });
+    }
+
+    function joinRoom(roomId) {
+      sock.join(`rooms:${roomId}`, (status, res) => {
+        if (activeRoomId !== roomId) return;
+        if (status !== 'ok') return toast(status === 'timeout' ? 'Vào phòng quá lâu, hãy thử lại' : `Không vào được phòng: ${reasonOf(res)}`);
+        updateControls();
+        loadHistory();
+        $('msgInput').focus();
+      });
+    }
+
+    function loadHistory(before) {
+      const roomId = activeRoomId;
+      const payload = before ? {limit: 50, before} : {limit: 50};
+      sock.push(roomTopic(), 'message:history', payload, (status, res) => {
+        if (activeRoomId !== roomId) return;
+        if (status !== 'ok') return toast(`Không tải được lịch sử: ${reasonOf(res)}`);
+        historyList(res).forEach(m => upsert(roomId, normalize(m)));
+        // Tải trang mới nhất sau reconnect không được ghi đè con trỏ trang cũ đã có
+        if (before || !historyCursor) historyCursor = historyNext(res);
+        renderMessages(!before);
+        markRead();
+      });
+    }
+
+    // ---------- Sự kiện từ server ----------
+    function onEvent(topic, event, p) {
+      if (event === 'room:invite') {
+        const room = ensureRoom(p.room_id, p.from);
+        room.preview = p.preview ?? ''; room.ts = Date.now();
+        if (p.room_id !== activeRoomId || document.hidden) room.unread++;
+        saveRooms(); renderRooms();
+        return;
+      }
+      if (topic !== roomTopic()) return;
+
+      if (event === 'message:new') {
+        const msg = normalize(p.message);
+        upsert(activeRoomId, msg);
+        clearTypingUser(msg.sender);
+        touchRoom(activeRoomId, msg.text);
+        renderMessages(isNearBottom());
+        markRead();
+      } else if (event === 'typing:diff') {
+        clearTypingUser(p.user_id);
+        if (p.typing && p.user_id !== session.userId) typingUsers[p.user_id] = setTimeout(() => clearTypingUser(p.user_id), TYPING_EXPIRE_MS);
+        renderTyping();
+      } else if (event === 'message:read') {
+        if (p.user_id !== session.userId) {peerReadId = String(p.message_id); renderMessages(isNearBottom());}
+      } else if (event === 'presence_state') {
+        presence = {};
+        Object.entries(p).forEach(([u, v]) => presence[u] = v.metas.length);
+        renderPresence();
+      } else if (event === 'presence_diff') {
+        Object.entries(p.joins).forEach(([u, v]) => presence[u] = (presence[u] ?? 0) + v.metas.length);
+        Object.entries(p.leaves).forEach(([u, v]) => {presence[u] = (presence[u] ?? 0) - v.metas.length; if (presence[u] <= 0) delete presence[u];});
+        renderPresence();
+      }
+    }
+
+    // ---------- Tin nhắn ----------
+    function upsert(roomId, msg) {
+      const list = messages[roomId] ??= [];
+      const i = list.findIndex(m => msg.id ? m.id === msg.id
+        : !m.id && m.status === 'sent' && m.sender === msg.sender && m.text === msg.text && m.ts === msg.ts);
+      if (i >= 0) list[i] = {...msg, key: list[i].key};
+      else list.push({...msg, key: crypto.randomUUID?.() ?? String(Math.random())});
+      list.sort((a, b) => a.ts - b.ts);
+    }
+
+    function deliver(roomId, local) {
+      local.status = 'sending';
+      const fail = why => {local.status = 'failed'; if (why) toast(why); if (activeRoomId === roomId) renderMessages(isNearBottom());};
+      const ok = sock.push(`rooms:${roomId}`, 'message:send', {content: local.text}, (status, res) => {
+        if (status !== 'ok') {
+          const reason = reasonOf(res);
+          return fail(status === 'timeout' ? 'Chưa nhận được phản hồi, tin có thể đã gửi hoặc chưa' : reason === 'blocked' ? 'Không gửi được: một trong hai bên đã block' : `Gửi lỗi: ${reason}`);
+        }
+        const saved = normalize(res.message);
+        const list = messages[roomId];
+        const dup = saved.id && list.find(m => m !== local && m.id === saved.id);
+        if (dup) list.splice(list.indexOf(local), 1);
+        else Object.assign(local, saved, {text: saved.text || local.text});
+        touchRoom(roomId, local.text);
+        if (activeRoomId === roomId) renderMessages(true);
+      });
+      if (!ok) fail('Chưa kết nối vào phòng');
+      else renderMessages(true);
+    }
+
+    function markRead() {
+      if (!roomReady() || document.hidden) return;
+      const last = (messages[activeRoomId] ?? []).filter(m => m.id && m.sender !== session.userId).at(-1);
+      if (last && last.id !== lastReadSent && sock.push(roomTopic(), 'message:read', {message_id: last.id})) lastReadSent = last.id;
+    }
+
+    // ---------- Typing ----------
+    let amTyping = false, typingTimer;
+    function onType() {
+      if (!$('msgInput').value) return stopTyping();
+      if (!amTyping && roomReady()) {amTyping = true; sock.push(roomTopic(), 'typing:start', {});}
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(stopTyping, TYPING_IDLE_MS);
+    }
+    function stopTyping() {
+      clearTimeout(typingTimer);
+      if (amTyping && roomReady()) sock.push(roomTopic(), 'typing:stop', {});
+      amTyping = false;
+    }
+    function clearTypingUser(id) {clearTimeout(typingUsers[id]); delete typingUsers[id]; renderTyping();}
+    function clearLive() {
+      Object.values(typingUsers).forEach(clearTimeout);
+      typingUsers = {}; presence = {}; amTyping = false;
+      renderTyping(); renderPresence();
+    }
+
+    // ---------- Phòng ----------
+    function ensureRoom(roomId, peerId) {
+      const room = rooms[roomId] ??= {roomId, peerId: null, preview: '', unread: 0, ts: Date.now(), blocked: false};
+      if (peerId) room.peerId = peerId;
+      return room;
+    }
+    function touchRoom(roomId, preview) {
+      const room = ensureRoom(roomId);
+      room.preview = preview; room.ts = Date.now();
+      saveRooms(); renderRooms();
+    }
+    const saveRooms = () => store.set('localStorage', `chat.rooms.${session.userId}`, rooms);
+
+    function openRoom(roomId) {
+      if (activeRoomId && activeRoomId !== roomId) {stopTyping(); sock.leave(roomTopic());}
+      const changed = activeRoomId !== roomId;
+      activeRoomId = roomId;
+      const room = ensureRoom(roomId);
+      room.unread = 0; saveRooms();
+      if (changed) {clearLive(); peerReadId = lastReadSent = historyCursor = null; $('msgInput').value = '';}
+      $('chat').hidden = false; $('emptyState').hidden = true;
+      $('appView').classList.add('in-room');
+      $('peerName').textContent = short(room.peerId ?? roomId);
+      $('peerName').title = room.peerId ?? roomId;
+      $('peerAvatar').textContent = (room.peerId ?? roomId).slice(0, 2);
+      renderRooms(); renderMessages(true); renderPresence(); updateControls();
+      if (userReady() && !sock.channels[roomTopic()]) joinRoom(roomId);
+      else markRead();
+    }
+
+    function closeRoom() {
+      if (activeRoomId) {stopTyping(); sock.leave(roomTopic());}
+      activeRoomId = null; clearLive();
+      $('chat').hidden = true; $('emptyState').hidden = false;
+      $('appView').classList.remove('in-room');
+      renderRooms();
+    }
+
+    // ---------- Render ----------
+    function setConn(cls, text) {$('dot').className = 'dot ' + cls; $('connText').textContent = text;}
+
+    function updateControls() {
+      $('newChatBtn').disabled = !userReady();
+      $('sendBtn').disabled = $('msgInput').disabled = !roomReady();
+      const room = rooms[activeRoomId];
+      $('blockBtn').hidden = !room?.peerId;
+      $('blockBtn').disabled = !userReady();
+      $('blockBtn').textContent = room?.blocked ? 'Bỏ block' : 'Block';
+    }
+
+    function renderRooms() {
+      $('roomList').replaceChildren(...Object.values(rooms).sort((a, b) => b.ts - a.ts).map(r => {
+        const item = el('button', 'room' + (r.roomId === activeRoomId ? ' active' : ''));
+        const name = r.peerId ?? r.roomId;
+        const info = el('div', 'grow');
+        info.append(el('div', 'ellipsis', short(name)), el('div', 'muted ellipsis', r.preview || ' '));
+        item.append(el('div', 'avatar', name.slice(0, 2)), info);
+        if (r.unread) item.append(el('span', 'badge', r.unread));
+        item.title = name;
+        item.onclick = () => openRoom(r.roomId);
+        return item;
+      }));
+      const unread = Object.values(rooms).reduce((n, r) => n + r.unread, 0);
+      document.title = unread ? `(${unread}) Chat Realtime` : 'Chat Realtime';
+    }
+
+    const isNearBottom = () => {const b = $('messages'); return b.scrollHeight - b.scrollTop - b.clientHeight < 80;};
+
+    function renderMessages(toBottom) {
+      if (!activeRoomId) return;
+      const box = $('messages'), list = messages[activeRoomId] ?? [];
+      const fromBottom = box.scrollHeight - box.scrollTop;
+      const nodes = [];
+      if (historyCursor) {
+        const more = el('button', 'ghost day', 'Tải tin cũ hơn');
+        more.onclick = () => {more.disabled = true; loadHistory(historyCursor);};
+        nodes.push(more);
+      }
+      if (!list.length) nodes.push(el('div', 'empty', 'Chưa có tin nhắn.'));
+      const readIndex = list.findIndex(m => m.id === peerReadId);
+      const seen = readIndex < 0 ? null : list.slice(0, readIndex + 1).filter(m => m.sender === session.userId).at(-1);
+      let day = '';
+      for (const m of list) {
+        const date = new Date(m.ts), d = date.toLocaleDateString('vi-VN');
+        if (d !== day) {day = d; nodes.push(el('div', 'muted day', d));}
+        const mine = m.sender === session.userId;
+        const wrap = el('div', `msg ${mine ? 'mine' : ''} ${m.status === 'failed' ? 'failed' : ''}`);
+        const meta = el('div', 'meta', date.toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'}));
+        if (m.status === 'sending') meta.append(' · đang gửi');
+        if (m.status === 'failed') {
+          const retry = el('button', 'link', 'Gửi lại');
+          retry.onclick = () => deliver(activeRoomId, m);
+          meta.append(' · lỗi · ', retry);
+        }
+        if (m === seen) meta.append(' · đã xem');
+        wrap.append(el('div', 'bubble', m.text), meta);
+        nodes.push(wrap);
+      }
+      box.replaceChildren(...nodes);
+      box.scrollTop = toBottom ? box.scrollHeight : box.scrollHeight - fromBottom;
+    }
+
+    function renderTyping() {
+      const ids = Object.keys(typingUsers);
+      $('typing').textContent = ids.length ? `${ids.map(short).join(', ')} đang gõ…` : '';
+    }
+
+    function renderPresence() {
+      const others = Object.keys(presence).filter(u => u !== session?.userId);
+      const room = rooms[activeRoomId];
+      $('peerStatus').textContent = room?.blocked ? 'Bạn đã block người này'
+        : others.length ? 'Đang ở trong phòng' : 'Không ở trong phòng';
+    }
+
+    // ---------- Đăng nhập / đăng xuất ----------
+    function startSession(s) {
+      session = s;
+      rooms = store.get('localStorage', `chat.rooms.${s.userId}`) ?? {};
+      messages = {};
+      $('loginView').hidden = true; $('appView').hidden = false;
+      $('myName').textContent = s.email; $('myName').title = s.userId;
+      $('myAvatar').textContent = s.email.slice(0, 2);
+      renderRooms(); updateControls();
+      sock.attempts = 0;
+      sock.connect();
+    }
+
+    function logout(message = '') {
+      stopTyping();
+      sock.disconnect();
+      closeRoom();
+      session = null; rooms = {}; messages = {};
+      store.del('sessionStorage', 'chat.session');
+      $('roomList').replaceChildren(); $('messages').replaceChildren(); $('debug').replaceChildren();
+      $('debug').hidden = true; $('peerInput').value = '';
+      $('appView').hidden = true; $('loginView').hidden = false;
+      $('loginError').textContent = message;
+      document.title = 'Chat Realtime';
+    }
+
+    $('loginForm').onsubmit = async e => {
+      e.preventDefault();
+      const gateway = $('gatewayUrl').value.trim().replace(/\/+$/, '');
+      const wsUrl = $('wsUrl').value.trim();
+      const email = $('email').value.trim();
+      $('loginError').textContent = '';
+      $('loginBtn').disabled = true;
+      try {
+        const resp = await fetch(`${gateway}/auth/login`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({email, password: $('password').value})
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.access_token) throw new Error(data.message || data.error || `HTTP ${resp.status}`);
+        const userId = String(claims(data.access_token).sub ?? '');
+        if (!userId) throw new Error('Token không có claim "sub"');
+        const s = {token: data.access_token, userId, email, wsUrl};
+        store.set('sessionStorage', 'chat.session', s);
+        store.set('localStorage', 'chat.config', {gateway, wsUrl});
+        $('password').value = '';
+        startSession(s);
+      } catch (err) {
+        $('loginError').textContent = `Đăng nhập thất bại: ${err.message}`;
+      } finally {
+        $('loginBtn').disabled = false;
+      }
+    };
+
+    // ---------- Thao tác UI ----------
+    $('logoutBtn').onclick = () => logout();
+    $('backBtn').onclick = closeRoom;
+    $('debugBtn').onclick = () => $('debug').hidden = !$('debug').hidden;
+    $('copyIdBtn').onclick = () => navigator.clipboard?.writeText(session.userId)
+      .then(() => toast('Đã copy User ID'), () => prompt('User ID của bạn', session.userId));
+
+    $('newChatForm').onsubmit = e => {
+      e.preventDefault();
+      const peer = $('peerInput').value.trim();
+      if (!peer) return;
+      if (peer === session.userId) return toast('Không thể chat với chính mình');
+      sock.push(userTopic(), 'room:open', {peer_user_id: peer}, (status, res) => {
+        if (status !== 'ok' || !res?.room_id) return toast(`Không mở được chat: ${status === 'timeout' ? 'quá thời gian' : reasonOf(res)}`);
+        ensureRoom(res.room_id, peer);
+        $('peerInput').value = '';
+        openRoom(res.room_id);
+      });
+    };
+
+    $('composer').onsubmit = e => {
+      e.preventDefault();
+      const text = $('msgInput').value.trim();
+      if (!text || !roomReady()) return;
+      stopTyping();
+      const local = {key: String(Math.random()), id: null, sender: session.userId, text, ts: Date.now(), status: 'sending'};
+      (messages[activeRoomId] ??= []).push(local);
+      $('msgInput').value = '';
+      deliver(activeRoomId, local);
+    };
+    $('msgInput').oninput = onType;
+
+    $('blockBtn').onclick = () => {
+      const room = rooms[activeRoomId];
+      const action = room.blocked ? 'user:unblock' : 'user:block';
+      if (!room.blocked && !confirm('Block người này?')) return;
+      sock.push(userTopic(), action, {blocked_user_id: room.peerId}, (status, res) => {
+        if (status !== 'ok') return toast(`Thao tác lỗi: ${reasonOf(res)}`);
+        room.blocked = action === 'user:block';
+        saveRooms(); updateControls(); renderPresence();
+      });
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || !session) return;
+      if (activeRoomId) {rooms[activeRoomId].unread = 0; saveRooms(); renderRooms(); markRead();}
+    });
+
+    // ---------- Khởi động ----------
+    (function init() {
+      const config = store.get('localStorage', 'chat.config') ?? {};
+      const served = location.protocol.startsWith('http');
+      $('gatewayUrl').value = config.gateway ?? 'http://localhost:3000';
+      $('wsUrl').value = config.wsUrl ?? (served && location.port === '4001'
+        ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/socket/websocket`
+        : 'ws://localhost:4001/socket/websocket');
+      const saved = store.get('sessionStorage', 'chat.session');
+      if (saved && !expired(saved.token)) startSession(saved);
+    })();
+  </script>
+</body>
+
+</html>

@@ -1,117 +1,221 @@
 <!DOCTYPE html>
 <html lang="vi">
+
 <head>
-    <meta charset="UTF-8" />
-    <title>Chat Realtime — Test Client</title>
-    <style>
-        * { box-sizing: border-box; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-            background: #0f1115;
-            color: #e6e6e6;
-            margin: 0;
-            padding: 20px;
-        }
-        h1 { font-size: 18px; color: #9fb4ff; margin: 0 0 16px; }
-        .panel {
-            background: #171a21;
-            border: 1px solid #262b36;
-            border-radius: 10px;
-            padding: 16px;
-            margin-bottom: 16px;
-        }
-        .row { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-        input, button {
-            background: #0f1115;
-            border: 1px solid #333a47;
-            color: #e6e6e6;
-            border-radius: 6px;
-            padding: 8px 10px;
-            font-size: 13px;
-        }
-        input { flex: 1; min-width: 120px; }
-        button {
-            background: #3a5cf5;
-            border-color: #3a5cf5;
-            cursor: pointer;
-            font-weight: 600;
-            white-space: nowrap;
-        }
-        button:hover { background: #5271ff; }
-        button.secondary { background: #262b36; border-color: #333a47; }
-        button.secondary:hover { background: #333a47; }
-        button:disabled { opacity: 0.4; cursor: not-allowed; }
-        .status { font-size: 12px; padding: 2px 8px; border-radius: 20px; display: inline-block; }
-        .status.online { background: #143a24; color: #4ade80; }
-        .status.offline { background: #3a1414; color: #f87171; }
-        .status.connecting { background: #3a3214; color: #facc15; }
-        #log {
-            background: #0a0b0e;
-            border: 1px solid #262b36;
-            border-radius: 8px;
-            padding: 10px;
-            height: 380px;
-            overflow-y: auto;
-            font-family: "SF Mono", Menlo, monospace;
-            font-size: 12px;
-            line-height: 1.6;
-        }
-        .msg-in { color: #7dd3fc; }
-        .msg-out { color: #86efac; }
-        .msg-sys { color: #94a3b8; }
-        .msg-err { color: #f87171; }
-        .msg-recv { color: #fbbf24; }
-        .tag { opacity: 0.6; margin-right: 6px; }
-        small { color: #6b7280; }
-    </style>
+  <meta charset="UTF-8" />
+  <title>Chat Realtime — Test Client</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    .user-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #0f1115;
+      border: 1px solid #333a47;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+
+    .user-label {
+      color: #9ca3af;
+    }
+
+    #currentUserId {
+      color: #86efac;
+      font-family: "SF Mono", Menlo, monospace;
+      font-weight: 500;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0f1115;
+      color: #e6e6e6;
+      margin: 0;
+      padding: 20px;
+    }
+
+    h1 {
+      font-size: 18px;
+      color: #9fb4ff;
+      margin: 0 0 16px;
+    }
+
+    .panel {
+      background: #171a21;
+      border: 1px solid #262b36;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    input,
+    button {
+      background: #0f1115;
+      border: 1px solid #333a47;
+      color: #e6e6e6;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+
+    input {
+      flex: 1;
+      min-width: 120px;
+    }
+
+    button {
+      background: #3a5cf5;
+      border-color: #3a5cf5;
+      cursor: pointer;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    button:hover {
+      background: #5271ff;
+    }
+
+    button.secondary {
+      background: #262b36;
+      border-color: #333a47;
+    }
+
+    button.secondary:hover {
+      background: #333a47;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .status {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 20px;
+      display: inline-block;
+    }
+
+    .status.online {
+      background: #143a24;
+      color: #4ade80;
+    }
+
+    .status.offline {
+      background: #3a1414;
+      color: #f87171;
+    }
+
+    .status.connecting {
+      background: #3a3214;
+      color: #facc15;
+    }
+
+    #log {
+      background: #0a0b0e;
+      border: 1px solid #262b36;
+      border-radius: 8px;
+      padding: 10px;
+      height: 380px;
+      overflow-y: auto;
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .msg-in {
+      color: #7dd3fc;
+    }
+
+    .msg-out {
+      color: #86efac;
+    }
+
+    .msg-sys {
+      color: #94a3b8;
+    }
+
+    .msg-err {
+      color: #f87171;
+    }
+
+    .msg-recv {
+      color: #fbbf24;
+    }
+
+    .tag {
+      opacity: 0.6;
+      margin-right: 6px;
+    }
+
+    small {
+      color: #6b7280;
+    }
+  </style>
 </head>
+
 <body>
 
-<h1>🐘 Chat Realtime — Test Client</h1>
+  <h1>🐘 Chat Realtime — Test Client</h1>
 
-<div class="panel">
+  <div class="panel">
     <div class="row">
-        <input id="gatewayUrl" value="http://localhost:3000" placeholder="Gateway URL" style="max-width:200px" />
-        <input id="loginEmail" type="email" placeholder="Email" />
-        <input id="loginPassword" type="password" placeholder="Password" onkeydown="if(event.key==='Enter') loginGateway()" />
-        <button id="loginBtn" onclick="loginGateway()">Login</button>
+      <input id="gatewayUrl" value="http://localhost:3000" placeholder="Gateway URL" style="max-width:200px" />
+      <input id="loginEmail" type="email" placeholder="Email" />
+      <input id="loginPassword" type="password" placeholder="Password"
+        onkeydown="if(event.key==='Enter') loginGateway()" />
+      <button id="loginBtn" onclick="loginGateway()">Login</button>
     </div>
-    <small id="authStatus">Đăng nhập qua API Gateway để lấy <code>access_token</code> (hoặc dán token trực tiếp bên dưới).</small>
-</div>
+  </div>
 
-<div class="panel">
+  <div class="panel">
     <div class="row">
-        <input id="wsUrl" value="" placeholder="WebSocket URL" />
-        <input id="authToken" value="" placeholder="Bearer access_token (auto-filled after Login)" />
-        <button id="connectBtn" onclick="toggleConnection()">Connect</button>
-        <span id="connStatus" class="status offline">offline</span>
+      <input id="wsUrl" value="" placeholder="WebSocket URL" />
+      <div class="user-info">
+        <span class="user-label">User ID:</span>
+        <strong id="currentUserId">Not logged in</strong>
+      </div>
+      <button id="connectBtn" onclick="toggleConnection()">Connect</button>
+      <span id="connStatus" class="status offline">offline</span>
     </div>
-    <small>Sửa URL nếu backend chạy port khác. Gửi param <code>?token=&lt;access_token&gt;</code> để Phoenix xác thực với API Gateway (<code>/auth/verify</code>). Phoenix heartbeat and automatic reconnect are enabled.</small>
-</div>
+    <small>Sửa URL nếu backend chạy port khác. Gửi param <code>?token=&lt;access_token&gt;</code> để Phoenix xác thực
+      với API Gateway (<code>/auth/verify</code>). Phoenix heartbeat and automatic reconnect are enabled.</small>
+  </div>
 
-<div class="panel">
+  <div class="panel">
     <div class="row">
-        <input id="peerUserId" class="requires-conn" placeholder="User ID to chat with" disabled />
-        <button id="openChatBtn" class="requires-conn" onclick="openChat()" disabled>Start chat</button>
+      <input id="peerUserId" class="requires-conn" placeholder="User ID to chat with" disabled />
+      <button id="openChatBtn" class="requires-conn" onclick="openChat()" disabled>Start chat</button>
     </div>
-    <small id="roomStatus" style="display:block; min-height:16px; color:#6b7280;">Connect, enter another user ID, then start a chat.</small>
+    <small id="roomStatus" style="display:block; min-height:16px; color:#6b7280;">Connect, enter another user ID, then
+      start a chat.</small>
     <div class="row">
-        <input id="msgContent" class="requires-room" placeholder="Nội dung tin nhắn..."
-               oninput="handleTypingInput()"
-               onkeydown="if(event.key==='Enter') sendMessage()" disabled />
-        <button class="requires-room" onclick="sendMessage()" disabled>Gửi</button>
+      <input id="msgContent" class="requires-room" placeholder="Nội dung tin nhắn..." oninput="handleTypingInput()"
+        onkeydown="if(event.key==='Enter') sendMessage()" disabled />
+      <button class="requires-room" onclick="sendMessage()" disabled>Gửi</button>
     </div>
     <small id="typingIndicator" style="display:block; min-height: 16px; color: #6b7280;"></small>
-</div>
+  </div>
 
-<div class="panel">
+  <div class="panel">
     <div class="row">
-        <button class="secondary" onclick="clearLog()">Clear log</button>
+      <button class="secondary" onclick="clearLog()">Clear log</button>
     </div>
     <div id="log"></div>
-</div>
+  </div>
 
-<script>
+  <script>
     let ws = null;
     let currentUserId = '';
     let ref = 0;
@@ -130,6 +234,7 @@
     let activeRoomTopic = null;
     let activePeerUserId = null;
     let roomJoinPending = false;
+    let authToken = '';
     const HEARTBEAT_INTERVAL_MS = 25_000;
     const HEARTBEAT_TIMEOUT_MS = 10_000;
     const RECONNECT_MAX_MS = 30_000;
@@ -176,8 +281,8 @@
       try {
         const resp = await fetch(`${gatewayUrl}/auth/login`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password })
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({email, password})
         });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok || !data.access_token) {
@@ -187,8 +292,9 @@
           return;
         }
 
-        document.getElementById('authToken').value = data.access_token;
+        authToken = data.access_token;
         currentUserId = decodeJwtSub(data.access_token);
+        document.getElementById('currentUserId').value = currentUserId;
         authStatus.textContent = currentUserId
           ? `Đã đăng nhập (user_id: ${currentUserId}). Nhấn Connect để kết nối socket.`
           : 'Đã lấy access_token. Nhấn Connect để kết nối socket.';
@@ -205,7 +311,7 @@
       document.getElementById('log').innerHTML = '';
     }
 
-    function nextRef() { return String(++ref); }
+    function nextRef() {return String(++ref);}
 
     function log(cls, tag, text) {
       const el = document.getElementById('log');
@@ -218,7 +324,7 @@
     }
 
     function escapeHtml(s) {
-      return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+      return String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
     }
 
     function setStatus(online, label = online ? 'online' : 'offline') {
@@ -232,7 +338,6 @@
       connectBtn.className = shouldStayConnected ? 'secondary' : '';
 
       document.getElementById('wsUrl').disabled = shouldStayConnected;
-      document.getElementById('authToken').disabled = shouldStayConnected;
 
       document.querySelectorAll('.requires-conn').forEach(el => {
         el.disabled = !online;
@@ -284,7 +389,7 @@
       }
 
       const baseUrl = document.getElementById('wsUrl').value;
-      const token = document.getElementById('authToken').value.trim();
+      const token = authToken;
       currentUserId = decodeJwtSub(token);
 
       if (!token) {
@@ -450,7 +555,7 @@
       const topic = `users:${currentUserId}`;
       const r = nextRef();
       userChannelTopic = topic;
-      pendingActions[r] = { type: 'join-user', topic, joinRef: r };
+      pendingActions[r] = {type: 'join-user', topic, joinRef: r};
       ws.send(JSON.stringify([r, r, topic, "phx_join", {}]));
       log('msg-out', 'join', topic);
       updateChatControls();
@@ -476,9 +581,9 @@
       activeRoomTopic = null;
       roomJoinPending = true;
       document.getElementById('roomStatus').textContent = `Finding chat with ${peerUserId}…`;
-      const r = push(userChannelTopic, 'room:open', { peer_user_id: peerUserId });
+      const r = push(userChannelTopic, 'room:open', {peer_user_id: peerUserId});
       if (r) {
-        pendingActions[r] = { type: 'open-room', peerUserId };
+        pendingActions[r] = {type: 'open-room', peerUserId};
       } else {
         activePeerUserId = null;
         roomJoinPending = false;
@@ -502,7 +607,7 @@
       activeRoomId = roomId;
       activeRoomTopic = topic;
       roomJoinPending = true;
-      pendingActions[r] = { type: 'join-room', topic, roomId, joinRef: r };
+      pendingActions[r] = {type: 'join-room', topic, roomId, joinRef: r};
       document.getElementById('roomStatus').textContent = `Joining chat ${roomId}…`;
       updateChatControls();
       ws.send(JSON.stringify([r, r, topic, "phx_join", {}]));
@@ -519,13 +624,13 @@
       if (!content) return;
       if (!activeRoomTopic || !joinedTopics[activeRoomTopic]) return;
       stopTypingNow();
-      push(activeRoomTopic, "message:send", { content });
+      push(activeRoomTopic, "message:send", {content});
       document.getElementById('msgContent').value = '';
     }
 
     function requestHistory() {
       if (activeRoomTopic && joinedTopics[activeRoomTopic]) {
-        push(activeRoomTopic, 'message:history', { limit: 50 });
+        push(activeRoomTopic, 'message:history', {limit: 50});
       }
     }
 
@@ -592,7 +697,7 @@
         if (payload.typing) {
           indicator.textContent = `${payload.user_id} đang gõ...`;
           clearTimeout(indicator._clearTimer);
-          indicator._clearTimer = setTimeout(() => { indicator.textContent = ''; }, TYPING_IDLE_MS + 500);
+          indicator._clearTimer = setTimeout(() => {indicator.textContent = '';}, TYPING_IDLE_MS + 500);
         } else {
           indicator.textContent = '';
         }
@@ -668,7 +773,8 @@
         requestHistory();
       }
     }
-</script>
+  </script>
 
 </body>
+
 </html>

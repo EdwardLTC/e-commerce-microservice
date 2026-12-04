@@ -19,7 +19,7 @@ defmodule ChatRealtime.KafkaProducer do
   end
 
   @impl true
-  @spec init(any()) :: {:ok, %{topic: any()}} | {:stop, any()}
+  @spec init(any()) :: {:ok, %{topic: String.t()}} | {:stop, any()}
   def init(_opts) do
     kafka_config = Application.fetch_env!(:chat_realtime, :kafka)
 
@@ -30,20 +30,24 @@ defmodule ChatRealtime.KafkaProducer do
 
     topic = Keyword.fetch!(kafka_config, :topic)
 
-    case :brod.start_client(
-           brokers,
-           @client_id,
-           auto_start_producers: true
-         ) do
+    # Ensure topic exists before starting producer
+    case ensure_topic(brokers, topic, kafka_config) do
       :ok ->
-        Logger.info("Kafka producer started. brokers=#{inspect(brokers)}, topic=#{topic}")
-        {:ok, %{topic: topic}}
+        case :brod.start_client(brokers, @client_id, auto_start_producers: true) do
+          :ok ->
+            Logger.info("Kafka producer started. brokers=#{inspect(brokers)}, topic=#{topic}")
+            {:ok, %{topic: topic}}
 
-      {:error, {:already_started, _pid}} ->
-        {:ok, %{topic: topic}}
+          {:error, {:already_started, _pid}} ->
+            {:ok, %{topic: topic}}
+
+          {:error, reason} ->
+            Logger.error("Failed to start Kafka client: #{inspect(reason)}")
+            {:stop, reason}
+        end
 
       {:error, reason} ->
-        Logger.error("Failed to start Kafka client: #{inspect(reason)}")
+        Logger.error("Failed to ensure Kafka topic: #{inspect(reason)}")
         {:stop, reason}
     end
   end
@@ -81,4 +85,44 @@ defmodule ChatRealtime.KafkaProducer do
       }
     end)
   end
+
+  defp ensure_topic(brokers, topic, config) do
+    topic_config = [
+      %{
+        name: topic,
+        num_partitions: Keyword.get(config, :num_partitions, 3),
+        replication_factor: Keyword.get(config, :replication_factor, 1),
+        assignments: [],
+        configs: []
+      }
+    ]
+
+    case :brod.create_topics(
+           brokers,
+           topic_config,
+           %{timeout: 5_000}
+         ) do
+      :ok ->
+        Logger.info("Kafka topic created: #{topic}")
+        :ok
+
+      {:error, reason} ->
+        if topic_already_exists?(reason) do
+          Logger.info("Kafka topic already exists: #{topic}")
+          :ok
+        else
+          {:error, reason}
+        end
+    end
+  end
+
+  defp topic_already_exists?(:topic_already_exists), do: true
+
+  defp topic_already_exists?(reason) when is_binary(reason) do
+    reason
+    |> String.downcase()
+    |> String.contains?("already exists")
+  end
+
+  defp topic_already_exists?(_reason), do: false
 end
