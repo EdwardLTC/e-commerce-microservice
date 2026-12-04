@@ -10,6 +10,7 @@ defmodule ChatRealtime.RoomValidator do
     GetMessageHistoryRequest,
     HistoryCursor,
     IsBlockedRequest,
+    ListConversationsRequest,
     ResolveRoomRequest,
     ValidateRoomRequest
   }
@@ -75,6 +76,28 @@ defmodule ChatRealtime.RoomValidator do
         error -> error
       end
     end
+  end
+
+  def list_conversations(user_id, limit) do
+    request = %ListConversationsRequest{user_id: user_id, limit: limit}
+
+    case rpc(&Stub.list_conversations/3, request) do
+      {:ok, response} ->
+        {:ok, %{"conversations" => Enum.map(response.conversations, &conversation_map/1)}}
+
+      error ->
+        error
+    end
+  end
+
+  defp conversation_map(conversation) do
+    %{
+      "room_id" => conversation.room_id,
+      "peer_user_id" => conversation.peer_user_id,
+      "last_message" => conversation.last_message,
+      "last_sender_id" => conversation.last_sender_id,
+      "last_sent_at" => conversation.last_sent_at
+    }
   end
 
   defp update_block(method, blocker_id, blocked_id) do

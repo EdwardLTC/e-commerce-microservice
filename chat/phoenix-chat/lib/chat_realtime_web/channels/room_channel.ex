@@ -157,7 +157,8 @@ defmodule ChatRealtimeWeb.RoomChannel do
       Endpoint.broadcast("users:#{recipient_id}", "room:invite", %{
         room_id: message.room_id,
         from: message.sender_id,
-        preview: message.body
+        preview: message.body,
+        sent_at: message.sent_at
       })
     end)
 

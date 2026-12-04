@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -29,6 +30,14 @@ type Room struct {
 	UserA     string    `json:"user_a"`
 	UserB     string    `json:"user_b"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type Conversation struct {
+	RoomID       string
+	PeerUserID   string
+	LastMessage  string
+	LastSenderID string
+	LastSentAt   time.Time
 }
 
 type Store struct {
@@ -85,6 +94,33 @@ CREATE TABLE IF NOT EXISTS chat_user_blocks (
 	PRIMARY KEY ((blocker_id), blocked_id)
 )
 `
+
+// Một dòng cho mỗi (user, room). Thứ tự được sort lúc đọc.
+const createChatConversationsByUserTable = `
+CREATE TABLE IF NOT EXISTS chat_conversations_by_user (
+	user_id text,
+	room_id text,
+	peer_user_id text,
+	last_message text,
+	last_sender_id text,
+	last_sent_at timestamp,
+	PRIMARY KEY ((user_id), room_id)
+)
+`
+
+// USING TIMESTAMP = thời điểm gửi, nên tin cũ (retry, xử lý lại) không đè được tin mới.
+const upsertConversation = `
+INSERT INTO chat_conversations_by_user (
+	user_id,
+	room_id,
+	peer_user_id,
+	last_message,
+	last_sender_id,
+	last_sent_at
+) VALUES (?, ?, ?, ?, ?, ?) USING TIMESTAMP ?
+`
+
+const previewMaxRunes = 200
 
 const insertChatMessage = `
 INSERT INTO chat_messages (
@@ -171,7 +207,10 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err := s.session.Query(createChatMessagesByRoomTable).WithContext(ctx).Exec(); err != nil {
 		return err
 	}
-	return s.session.Query(createChatUserBlocksTable).WithContext(ctx).Exec()
+	if err := s.session.Query(createChatUserBlocksTable).WithContext(ctx).Exec(); err != nil {
+		return err
+	}
+	return s.session.Query(createChatConversationsByUserTable).WithContext(ctx).Exec()
 }
 
 func (s *Store) InsertMessage(ctx context.Context, message Message) error {
@@ -187,13 +226,75 @@ func (s *Store) InsertMessage(ctx context.Context, message Message) error {
 		return err
 	}
 
-	return s.session.Query(insertChatMessageByRoom,
+	if err := s.session.Query(insertChatMessageByRoom,
 		message.RoomID,
 		message.SentAt,
 		message.MessageID,
 		message.SenderID,
 		message.Body,
-	).WithContext(ctx).Exec()
+	).WithContext(ctx).Exec(); err != nil {
+		return err
+	}
+
+	return s.touchConversations(ctx, message)
+}
+
+func (s *Store) touchConversations(ctx context.Context, message Message) error {
+	room, err := s.getRoomByID(ctx, message.RoomID)
+	if errors.Is(err, gocql.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	preview := []rune(message.Body)
+	if len(preview) > previewMaxRunes {
+		preview = preview[:previewMaxRunes]
+	}
+
+	for _, pair := range [][2]string{{room.UserA, room.UserB}, {room.UserB, room.UserA}} {
+		if err := s.session.Query(upsertConversation,
+			pair[0],
+			message.RoomID,
+			pair[1],
+			string(preview),
+			message.SenderID,
+			message.SentAt,
+			message.SentAt.UnixMicro(),
+		).WithContext(ctx).Exec(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ListConversations trả về các hội thoại của user, mới nhất trước.
+func (s *Store) ListConversations(ctx context.Context, userID string, limit int) ([]Conversation, error) {
+	if strings.TrimSpace(userID) == "" {
+		return nil, errors.New("user id is required")
+	}
+
+	iter := s.session.Query(`SELECT room_id, peer_user_id, last_message, last_sender_id, last_sent_at FROM chat_conversations_by_user WHERE user_id = ?`, userID).
+		WithContext(ctx).
+		Iter()
+	conversations := make([]Conversation, 0)
+	var c Conversation
+	for iter.Scan(&c.RoomID, &c.PeerUserID, &c.LastMessage, &c.LastSenderID, &c.LastSentAt) {
+		conversations = append(conversations, c)
+		c = Conversation{}
+	}
+	if err := iter.Close(); err != nil {
+		return nil, err
+	}
+
+	sort.Slice(conversations, func(i, j int) bool {
+		return conversations[i].LastSentAt.After(conversations[j].LastSentAt)
+	})
+	if len(conversations) > limit {
+		conversations = conversations[:limit]
+	}
+	return conversations, nil
 }
 
 func (s *Store) ListMessages(ctx context.Context, roomID string, before *MessageCursor, limit int) ([]Message, error) {

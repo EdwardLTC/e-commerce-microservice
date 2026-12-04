@@ -10,6 +10,10 @@
       box-sizing: border-box;
     }
 
+    .masked {
+      -webkit-text-security: disc;
+    }
+
     :root {
       --bg: #0f1115;
       --panel: #171a21;
@@ -388,8 +392,10 @@
   <section id="loginView">
     <form id="loginForm">
       <h1>Chat Realtime</h1>
-      <input id="email" type="email" placeholder="Email" autocomplete="username" required>
-      <input id="password" type="password" placeholder="Mật khẩu" autocomplete="current-password" required>
+      <input id="email" type="text" inputmode="email" placeholder="Email" autocomplete="off" autocapitalize="off"
+        spellcheck="false" required>
+      <input id="password" type="text" class="masked" placeholder="Mật khẩu" autocomplete="off" autocapitalize="off"
+        spellcheck="false" required>
       <details>
         <summary>Cấu hình server</summary>
         <label>Gateway URL <input id="gatewayUrl"></label>
@@ -638,7 +644,24 @@
     function joinUser() {
       sock.join(userTopic(), (status, res) => {
         if (status !== 'ok') return toast(`Không join được kênh user: ${reasonOf(res)}`);
+        loadConversations();
         if (activeRoomId) joinRoom(activeRoomId);
+      });
+    }
+
+    // Danh sách hội thoại từ server, gọi lại sau mỗi lần reconnect
+    function loadConversations() {
+      sock.push(userTopic(), 'conversation:list', {limit: 100}, (status, res) => {
+        if (status !== 'ok') return toast(`Không tải được danh sách chat: ${reasonOf(res)}`);
+        for (const c of res.conversations ?? []) {
+          const known = rooms[c.room_id];
+          const room = ensureRoom(c.room_id, c.peer_user_id);
+          const ts = parseTime(c.last_sent_at);
+          // Giữ bản local nếu mới hơn (server ghi DB qua Kafka nên có thể trễ)
+          if (!known || !known.preview || ts >= known.ts) {room.preview = c.last_message; room.ts = ts;}
+        }
+        saveRooms(); renderRooms(); updateControls();
+        if (activeRoomId) renderPresence();
       });
     }
 
@@ -670,7 +693,7 @@
     function onEvent(topic, event, p) {
       if (event === 'room:invite') {
         const room = ensureRoom(p.room_id, p.from);
-        room.preview = p.preview ?? ''; room.ts = Date.now();
+        room.preview = p.preview ?? ''; room.ts = parseTime(p.sent_at);
         if (p.room_id !== activeRoomId || document.hidden) room.unread++;
         saveRooms(); renderRooms();
         return;
@@ -681,7 +704,7 @@
         const msg = normalize(p.message);
         upsert(activeRoomId, msg);
         clearTypingUser(msg.sender);
-        touchRoom(activeRoomId, msg.text);
+        touchRoom(activeRoomId, msg.text, msg.ts);
         renderMessages(isNearBottom());
         markRead();
       } else if (event === 'typing:diff') {
@@ -724,7 +747,7 @@
         const dup = saved.id && list.find(m => m !== local && m.id === saved.id);
         if (dup) list.splice(list.indexOf(local), 1);
         else Object.assign(local, saved, {text: saved.text || local.text});
-        touchRoom(roomId, local.text);
+        touchRoom(roomId, local.text, local.ts);
         if (activeRoomId === roomId) renderMessages(true);
       });
       if (!ok) fail('Chưa kết nối vào phòng');
@@ -763,9 +786,9 @@
       if (peerId) room.peerId = peerId;
       return room;
     }
-    function touchRoom(roomId, preview) {
+    function touchRoom(roomId, preview, ts = Date.now()) {
       const room = ensureRoom(roomId);
-      room.preview = preview; room.ts = Date.now();
+      room.preview = preview; room.ts = ts;
       saveRooms(); renderRooms();
     }
     const saveRooms = () => store.set('localStorage', `chat.rooms.${session.userId}`, rooms);
@@ -979,7 +1002,7 @@
       const config = store.get('localStorage', 'chat.config') ?? {};
       const served = location.protocol.startsWith('http');
       $('gatewayUrl').value = config.gateway ?? 'http://localhost:3000';
-      $('wsUrl').value = config.wsUrl ?? (served && location.port === '4001'
+      $('wsUrl').value = config.wsUrl ?? (served
         ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/socket/websocket`
         : 'ws://localhost:4001/socket/websocket');
       const saved = store.get('sessionStorage', 'chat.session');

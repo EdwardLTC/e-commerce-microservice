@@ -51,6 +51,10 @@ func (s *memoryStore) ListMessages(_ context.Context, _ string, before *db.Messa
 	return s.messages, nil
 }
 
+func (s *memoryStore) ListConversations(_ context.Context, _ string, _ int) ([]db.Conversation, error) {
+	return nil, nil
+}
+
 func (s *memoryStore) BlockUser(_ context.Context, blockerID, blockedID string) error {
 	s.blocks[blockerID+":"+blockedID] = true
 	return nil

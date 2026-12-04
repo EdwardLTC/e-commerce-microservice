@@ -19,6 +19,7 @@ type Store interface {
 	ResolveRoom(context.Context, string, string) (db.Room, bool, error)
 	RoomMembers(context.Context, string) ([]string, error)
 	ListMessages(context.Context, string, *db.MessageCursor, int) ([]db.Message, error)
+	ListConversations(context.Context, string, int) ([]db.Conversation, error)
 	BlockUser(context.Context, string, string) error
 	UnblockUser(context.Context, string, string) error
 	IsBlocked(context.Context, string, string) (bool, error)
@@ -151,6 +152,36 @@ func (s *chatService) GetMessageHistory(ctx context.Context, req *chatpb.GetMess
 	return response, nil
 }
 
+func (s *chatService) ListConversations(ctx context.Context, req *chatpb.ListConversationsRequest) (*chatpb.ListConversationsResponse, error) {
+	userID := strings.TrimSpace(req.GetUserId())
+	if userID == "" {
+		return nil, status.Error(codes.InvalidArgument, "user_id is required")
+	}
+	limit := int(req.GetLimit())
+	if limit == 0 {
+		limit = 50
+	}
+	if limit < 1 || limit > 100 {
+		return nil, status.Error(codes.InvalidArgument, "limit must be between 1 and 100")
+	}
+
+	conversations, err := s.store.ListConversations(ctx, userID, limit)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not load conversations")
+	}
+	response := &chatpb.ListConversationsResponse{Conversations: make([]*chatpb.Conversation, 0, len(conversations))}
+	for _, c := range conversations {
+		response.Conversations = append(response.Conversations, &chatpb.Conversation{
+			RoomId:       c.RoomID,
+			PeerUserId:   c.PeerUserID,
+			LastMessage:  c.LastMessage,
+			LastSenderId: c.LastSenderID,
+			LastSentAt:   c.LastSentAt.Format(time.RFC3339Nano),
+		})
+	}
+	return response, nil
+}
+
 func (s *chatService) BlockUser(ctx context.Context, req *chatpb.BlockUserRequest) (*chatpb.EmptyResponse, error) {
 	blockerID, blockedID, err := distinctUserIDs(req.GetBlockerId(), req.GetBlockedId())
 	if err != nil {
@@ -205,4 +236,3 @@ func contains(values []string, value string) bool {
 	}
 	return false
 }
-

@@ -37,6 +37,18 @@ defmodule ChatRealtimeWeb.UserChannel do
     {:reply, {:error, %{reason: "invalid_peer_user_id"}}, socket}
   end
 
+  def handle_in("conversation:list", payload, socket) when is_map(payload) do
+    limit = Map.get(payload, "limit", 50)
+
+    with true <- is_integer(limit) and limit in 1..100,
+         {:ok, result} <- RoomValidator.list_conversations(socket.assigns.user_id, limit) do
+      {:reply, {:ok, result}, socket}
+    else
+      false -> {:reply, {:error, %{reason: "invalid_limit"}}, socket}
+      {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
+    end
+  end
+
   def handle_in("user:block", %{"blocked_user_id" => blocked_user_id}, socket) do
     update_block(:block, blocked_user_id, socket)
   end

@@ -199,6 +199,47 @@ func (m *IsBlockedResponse) Reset()         { *m = IsBlockedResponse{} }
 func (m *IsBlockedResponse) String() string { return proto.CompactTextString(m) }
 func (*IsBlockedResponse) ProtoMessage()    {}
 
+type ListConversationsRequest struct {
+	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Limit  int32  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+}
+
+func (m *ListConversationsRequest) Reset()         { *m = ListConversationsRequest{} }
+func (m *ListConversationsRequest) String() string { return proto.CompactTextString(m) }
+func (*ListConversationsRequest) ProtoMessage()    {}
+func (m *ListConversationsRequest) GetUserId() string {
+	if m != nil {
+		return m.UserId
+	}
+	return ""
+}
+func (m *ListConversationsRequest) GetLimit() int32 {
+	if m != nil {
+		return m.Limit
+	}
+	return 0
+}
+
+type Conversation struct {
+	RoomId       string `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	PeerUserId   string `protobuf:"bytes,2,opt,name=peer_user_id,json=peerUserId,proto3" json:"peer_user_id,omitempty"`
+	LastMessage  string `protobuf:"bytes,3,opt,name=last_message,json=lastMessage,proto3" json:"last_message,omitempty"`
+	LastSenderId string `protobuf:"bytes,4,opt,name=last_sender_id,json=lastSenderId,proto3" json:"last_sender_id,omitempty"`
+	LastSentAt   string `protobuf:"bytes,5,opt,name=last_sent_at,json=lastSentAt,proto3" json:"last_sent_at,omitempty"`
+}
+
+func (m *Conversation) Reset()         { *m = Conversation{} }
+func (m *Conversation) String() string { return proto.CompactTextString(m) }
+func (*Conversation) ProtoMessage()    {}
+
+type ListConversationsResponse struct {
+	Conversations []*Conversation `protobuf:"bytes,1,rep,name=conversations,proto3" json:"conversations,omitempty"`
+}
+
+func (m *ListConversationsResponse) Reset()         { *m = ListConversationsResponse{} }
+func (m *ListConversationsResponse) String() string { return proto.CompactTextString(m) }
+func (*ListConversationsResponse) ProtoMessage()    {}
+
 type EmptyResponse struct{}
 
 func (m *EmptyResponse) Reset()         { *m = EmptyResponse{} }
@@ -212,6 +253,7 @@ type ChatServiceClient interface {
 	BlockUser(context.Context, *BlockUserRequest, ...grpc.CallOption) (*EmptyResponse, error)
 	UnblockUser(context.Context, *BlockUserRequest, ...grpc.CallOption) (*EmptyResponse, error)
 	IsBlocked(context.Context, *IsBlockedRequest, ...grpc.CallOption) (*IsBlockedResponse, error)
+	ListConversations(context.Context, *ListConversationsRequest, ...grpc.CallOption) (*ListConversationsResponse, error)
 }
 
 type chatServiceClient struct{ cc grpc.ClientConnInterface }
@@ -268,6 +310,14 @@ func (c *chatServiceClient) IsBlocked(ctx context.Context, in *IsBlockedRequest,
 	return out, nil
 }
 
+func (c *chatServiceClient) ListConversations(ctx context.Context, in *ListConversationsRequest, opts ...grpc.CallOption) (*ListConversationsResponse, error) {
+	out := new(ListConversationsResponse)
+	if err := c.cc.Invoke(ctx, "/chat.v1.ChatService/ListConversations", in, out, opts...); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 type ChatServiceServer interface {
 	ResolveRoom(context.Context, *ResolveRoomRequest) (*ResolveRoomResponse, error)
 	ValidateRoom(context.Context, *ValidateRoomRequest) (*ValidateRoomResponse, error)
@@ -275,6 +325,7 @@ type ChatServiceServer interface {
 	BlockUser(context.Context, *BlockUserRequest) (*EmptyResponse, error)
 	UnblockUser(context.Context, *BlockUserRequest) (*EmptyResponse, error)
 	IsBlocked(context.Context, *IsBlockedRequest) (*IsBlockedResponse, error)
+	ListConversations(context.Context, *ListConversationsRequest) (*ListConversationsResponse, error)
 }
 
 func RegisterChatServiceServer(s grpc.ServiceRegistrar, srv ChatServiceServer) {
@@ -302,12 +353,27 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "chat.v1.ChatService",
 	HandlerType: (*ChatServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
-		{MethodName: "ResolveRoom", Handler: unaryHandler("ResolveRoom", func() interface{} { return new(ResolveRoomRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) { return s.ResolveRoom(ctx, r.(*ResolveRoomRequest)) })},
-		{MethodName: "ValidateRoom", Handler: unaryHandler("ValidateRoom", func() interface{} { return new(ValidateRoomRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) { return s.ValidateRoom(ctx, r.(*ValidateRoomRequest)) })},
-		{MethodName: "GetMessageHistory", Handler: unaryHandler("GetMessageHistory", func() interface{} { return new(GetMessageHistoryRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) { return s.GetMessageHistory(ctx, r.(*GetMessageHistoryRequest)) })},
-		{MethodName: "BlockUser", Handler: unaryHandler("BlockUser", func() interface{} { return new(BlockUserRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) { return s.BlockUser(ctx, r.(*BlockUserRequest)) })},
-		{MethodName: "UnblockUser", Handler: unaryHandler("UnblockUser", func() interface{} { return new(BlockUserRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) { return s.UnblockUser(ctx, r.(*BlockUserRequest)) })},
-		{MethodName: "IsBlocked", Handler: unaryHandler("IsBlocked", func() interface{} { return new(IsBlockedRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) { return s.IsBlocked(ctx, r.(*IsBlockedRequest)) })},
+		{MethodName: "ResolveRoom", Handler: unaryHandler("ResolveRoom", func() interface{} { return new(ResolveRoomRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) {
+			return s.ResolveRoom(ctx, r.(*ResolveRoomRequest))
+		})},
+		{MethodName: "ValidateRoom", Handler: unaryHandler("ValidateRoom", func() interface{} { return new(ValidateRoomRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) {
+			return s.ValidateRoom(ctx, r.(*ValidateRoomRequest))
+		})},
+		{MethodName: "GetMessageHistory", Handler: unaryHandler("GetMessageHistory", func() interface{} { return new(GetMessageHistoryRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) {
+			return s.GetMessageHistory(ctx, r.(*GetMessageHistoryRequest))
+		})},
+		{MethodName: "BlockUser", Handler: unaryHandler("BlockUser", func() interface{} { return new(BlockUserRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) {
+			return s.BlockUser(ctx, r.(*BlockUserRequest))
+		})},
+		{MethodName: "UnblockUser", Handler: unaryHandler("UnblockUser", func() interface{} { return new(BlockUserRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) {
+			return s.UnblockUser(ctx, r.(*BlockUserRequest))
+		})},
+		{MethodName: "IsBlocked", Handler: unaryHandler("IsBlocked", func() interface{} { return new(IsBlockedRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) {
+			return s.IsBlocked(ctx, r.(*IsBlockedRequest))
+		})},
+		{MethodName: "ListConversations", Handler: unaryHandler("ListConversations", func() interface{} { return new(ListConversationsRequest) }, func(s ChatServiceServer, ctx context.Context, r interface{}) (interface{}, error) {
+			return s.ListConversations(ctx, r.(*ListConversationsRequest))
+		})},
 	},
 	Metadata: "Chat.proto",
 }
