@@ -45,6 +45,23 @@ builder.Services.AddAttributedValidators(Assembly.GetExecutingAssembly());
 
 WebApplication app = builder.Build();
 
+using (IServiceScope scope = app.Services.CreateScope())
+{
+	AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+	for (int attempt = 1; ; attempt++)
+	{
+		try
+		{
+			db.Database.Migrate();
+			break;
+		}
+		catch when (attempt < 10)
+		{
+			Thread.Sleep(2000);
+		}
+	}
+}
+
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapGrpcServices();

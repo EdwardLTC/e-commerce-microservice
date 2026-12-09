@@ -30,7 +30,8 @@ defmodule ChatRealtime.Application do
   end
 
   defp print_test_client_url do
-    if Application.get_env(:chat_realtime, :env) == :dev or Mix.env() == :dev do
+    if Application.get_env(:chat_realtime, :env) == :dev or
+         (Code.ensure_loaded?(Mix) and Mix.env() == :dev) do
       config = Application.get_env(:chat_realtime, ChatRealtimeWeb.Endpoint)
       port = get_in(config, [:http, :port]) || 4000
 

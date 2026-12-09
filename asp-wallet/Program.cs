@@ -55,6 +55,23 @@ builder.Services.AddDbContext<WalletDbContext>(options =>
 
 WebApplication app = builder.Build();
 
+using (IServiceScope scope = app.Services.CreateScope())
+{
+	WalletDbContext db = scope.ServiceProvider.GetRequiredService<WalletDbContext>();
+	for (int attempt = 1; ; attempt++)
+	{
+		try
+		{
+			db.Database.Migrate();
+			break;
+		}
+		catch when (attempt < 10)
+		{
+			Thread.Sleep(2000);
+		}
+	}
+}
+
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.MapGrpcServices();

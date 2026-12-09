@@ -23,12 +23,15 @@ func NewVariantCatalog(target string) (*VariantCatalog, error) {
 		return nil, fmt.Errorf("PRODUCT_SERVICE_URL is required")
 	}
 
+	isInsecure := usesInsecureTransport(target)
+	dialTarget := normalizeGRPCTarget(target)
+
 	transport := grpc.WithTransportCredentials(credentials.NewTLS(nil))
-	if usesInsecureTransport(target) {
+	if isInsecure {
 		transport = grpc.WithTransportCredentials(insecure.NewCredentials())
 	}
 
-	conn, err := grpc.Dial(target, transport)
+	conn, err := grpc.Dial(dialTarget, transport)
 	if err != nil {
 		return nil, err
 	}
@@ -65,8 +68,23 @@ func (c *VariantCatalog) Close() error {
 	return c.conn.Close()
 }
 
+func normalizeGRPCTarget(target string) string {
+	target = strings.TrimPrefix(target, "http://")
+	target = strings.TrimPrefix(target, "https://")
+	return target
+}
+
 func usesInsecureTransport(target string) bool {
+	if strings.HasPrefix(target, "https://") {
+		return false
+	}
+	if strings.HasPrefix(target, "http://") {
+		return true
+	}
+
+	host := strings.Split(target, ":")[0]
 	return strings.Contains(target, "localhost") ||
 		strings.Contains(target, "127.0.0.1") ||
-		strings.Contains(target, "host.docker.internal")
+		strings.Contains(target, "host.docker.internal") ||
+		!strings.Contains(host, ".")
 }

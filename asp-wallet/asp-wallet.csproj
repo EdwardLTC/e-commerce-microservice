@@ -51,7 +51,7 @@
         <None Include="..\.avro\payment.fail.avsc" Link=".avro\payment.fail.avsc"/>
     </ItemGroup>
 
-    <Target Name="GenerateAvroCode" BeforeTargets="BeforeBuild">
+    <Target Name="GenerateAvroCode" BeforeTargets="BeforeBuild" Condition="'$(SkipAvroCodegen)' != 'true'">
         <Message Text="Generating Avro classes from schemas..." Importance="High"/>
         <MakeDir Directories="$(ProjectDir)Generated/Avro" Condition="!Exists('$(ProjectDir)Generated/Avro')"/>
         <Exec Command="dotnet avrogen -s &quot;%(None.Identity)&quot; Generated/Avro"
