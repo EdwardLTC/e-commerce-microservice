@@ -36,3 +36,4 @@ docker/artifacts/
 
 
 .bin/
+/backend.env

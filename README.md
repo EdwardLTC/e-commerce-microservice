@@ -350,7 +350,7 @@ The root Compose file builds and starts the API gateway, all business and chat s
 docker compose up --build -d
 ```
 
-By default, the containers connect to PostgreSQL at `host.docker.internal:5432` with database `e_commerce_microservice`, user `edward`, and password `postgres`, matching the checked-in local service settings. Override these values with `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` in the shell or a root `.env` file. Use `docker compose logs -f` to follow startup and `docker compose down` to stop the stack; Redis and Cassandra data are kept in named volumes.
+By default, the containers connect to PostgreSQL at `host.docker.internal:5432` with database `e_commerce_microservice`, user `edward`, and password `postgres`, matching the checked-in local service settings. Override these values with `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` in the shell or a root `backend.env` file. Use `docker compose logs -f` to follow startup and `docker compose down` to stop the stack; Redis and Cassandra data are kept in named volumes.
 
 ### Run services
 

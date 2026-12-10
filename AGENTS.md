@@ -74,5 +74,5 @@
 
 ## Avoid
 - Do not edit IDE, cache, or environment files unless the task explicitly requires it.
-- Do not commit secrets into `.env` files.
+- Do not commit secrets into `backend.env` files.
 - Do not hand-edit generated artifacts when the source contract or generator should be changed instead.
