@@ -9,8 +9,7 @@ defmodule ChatRealtimeWeb.UserSocket do
   @impl true
   def connect(params, socket, connect_info) when is_map(params) do
     with {:ok, token} <- extract_token(params, connect_info),
-         {:ok, user_id} <- auth_verifier().verify_token(token),
-         :ok <- verify_optional_user_id(params, user_id) do
+         {:ok, user_id} <- auth_verifier().verify_token(token) do
       {:ok, assign(socket, :user_id, user_id)}
     else
       _ -> :error
@@ -55,13 +54,6 @@ defmodule ChatRealtimeWeb.UserSocket do
         {:error, :invalid_authorization_header}
     end
   end
-
-  defp verify_optional_user_id(%{"user_id" => claimed_id}, verified_id)
-       when is_binary(claimed_id) and claimed_id != "" do
-    if claimed_id == verified_id, do: :ok, else: {:error, :user_id_mismatch}
-  end
-
-  defp verify_optional_user_id(_params, _verified_id), do: :ok
 
   defp auth_verifier do
     Application.get_env(:chat_realtime, :auth_verifier, AuthVerifier)

@@ -29,10 +29,7 @@ FROM eclipse-temurin:19-jre AS runtime
 
 WORKDIR /app
 
-ENV SPRING_DATASOURCE_URL=jdbc:postgresql://host.docker.internal:5432/e_commerce_microservice
-ENV GRPC_SERVICES_USER_HOST=asp-user
-
 COPY --from=build /app/build/libs/*.jar app.jar
 
 EXPOSE 2003
-ENTRYPOINT ["java", "-Dserver.port=2003", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-jar", "app.jar"]

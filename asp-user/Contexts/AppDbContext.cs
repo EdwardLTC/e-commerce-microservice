@@ -31,7 +31,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 		modelBuilder.Entity<User>(entity =>
 		{
 			entity.Property(u => u.Id).HasDefaultValueSql("gen_random_uuid()");
-			entity.Property(u => u.Status).HasDefaultValue(UserAccountStatus.Active);
+			entity.Property(u => u.Status)
+				.HasDefaultValue(UserAccountStatus.Active)
+				.HasSentinel(UserAccountStatus.Active);
 			entity.HasIndex(u => u.PhoneNumber)
 				.IsUnique()
 				.HasFilter("phone_number IS NOT NULL");
@@ -41,6 +43,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 		modelBuilder.Entity<UserAddress>(entity =>
 		{
 			entity.Property(a => a.Id).HasDefaultValueSql("gen_random_uuid()");
+			entity.HasQueryFilter(a => a.User.DeletedAt == null);
 			entity.HasOne(a => a.User)
 				.WithMany(u => u.Addresses)
 				.HasForeignKey(a => a.UserId)
@@ -51,7 +54,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 		modelBuilder.Entity<SellerProfile>(entity =>
 		{
 			entity.Property(s => s.Id).HasDefaultValueSql("gen_random_uuid()");
-			entity.Property(s => s.ShopStatus).HasDefaultValue(SellerShopStatus.Active);
+			entity.Property(s => s.ShopStatus)
+				.HasDefaultValue(SellerShopStatus.Active)
+				.HasSentinel(SellerShopStatus.Active);
+			entity.HasQueryFilter(s => s.User.DeletedAt == null);
 			entity.HasOne(s => s.User)
 				.WithOne(u => u.SellerProfile)
 				.HasForeignKey<SellerProfile>(s => s.UserId)

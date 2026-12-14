@@ -13,7 +13,7 @@ Messages are decoded from Avro using the shared schema at repository root `.avro
 - `CASSANDRA_KEYSPACE`: Cassandra keyspace, default `chat`
 - `GRPC_ADDR`: gRPC listen address, default `0.0.0.0:50051`
 
-The configured keyspace must exist before startup. The writer creates the message, room, room-history, and user-block tables in that keyspace if they do not exist.
+The configured keyspace must exist before startup. The root Compose setup creates the `chat` keyspace and its initial tables before starting the backend; standalone deployments must provision the keyspace themselves. The writer also creates its tables if they do not exist and retries Cassandra connections while the database is becoming ready.
 
 ## gRPC API
 

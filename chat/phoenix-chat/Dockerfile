@@ -14,7 +14,7 @@ COPY priv priv
 RUN mix deps.get --only prod && mix deps.compile
 
 COPY lib lib
-RUN mix compile
+RUN mix compile && mix phx.digest
 RUN mix release
 
 FROM alpine:3.22

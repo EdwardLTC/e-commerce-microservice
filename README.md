@@ -336,7 +336,7 @@ The [shared Avro schemas](.avro/) define the commerce Saga events and the `chat.
 | **Internal services** | gRPC | Gateway and service listeners use their configured addresses |
 | **Kafka & Schema Registry** | Event streaming and Avro schemas | Started by the root `compose.yaml` |
 | **Redis and Cassandra** | Gateway sessions and chat persistence | Started by the root `compose.yaml` |
-| **PostgreSQL** | Order, product, and user persistence | Runs on the host machine; containers connect via `host.docker.internal` |
+| **PostgreSQL** | Order, product, and user persistence | Runs on the host machine; configure a host-reachable address in `backend.env` |
 
 ---
 
@@ -344,13 +344,13 @@ The [shared Avro schemas](.avro/) define the commerce Saga events and the `chat.
 
 ### Start the services and shared infrastructure
 
-The root Compose file builds and starts the API gateway, all business and chat services, Kafka, Schema Registry, Redis, and Cassandra. PostgreSQL is intentionally not containerized; ensure your local PostgreSQL server is listening on port `5432` and has the `e_commerce_microservice` database and service schemas available.
+The root Compose file starts the unified `backend-commerce` container alongside Kafka, Redis, and Cassandra. Before building the backend image, run `./docker/build-local.sh` to produce the Spring Boot and ASP.NET artifacts copied by the `Dockerfile`. PostgreSQL is intentionally not containerized; ensure your local PostgreSQL server is listening on port `5432` and has the `e_commerce_microservice` database and service schemas available. Set `POSTGRES_HOST` in `backend.env` to a hostname/address the container runtime can use to reach the Mac host (for Apple Container, configure host integration first).
 
 ```bash
 docker compose up --build -d
 ```
 
-By default, the containers connect to PostgreSQL at `host.docker.internal:5432` with database `e_commerce_microservice`, user `edward`, and password `postgres`, matching the checked-in local service settings. Override these values with `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` in the shell or a root `backend.env` file. Use `docker compose logs -f` to follow startup and `docker compose down` to stop the stack; Redis and Cassandra data are kept in named volumes.
+The root Compose file initializes the service Kafka topics and Cassandra chat keyspace before starting the backend. Kafka broker auto-creation is enabled as a fallback for topics requested by services but not in the startup list. The backend uses the `*.e-commerce-microservice.applecontainer` network aliases for Redis, Kafka, and Cassandra; host Kafka clients use `localhost:9092`. Use `docker compose logs -f` to follow startup and `docker compose down` to stop the stack; Redis and Cassandra data are kept in named volumes.
 
 ### Run services
 

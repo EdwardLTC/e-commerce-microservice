@@ -32,7 +32,9 @@ public class WalletDbContext(DbContextOptions<WalletDbContext> options) : DbCont
 		{
 			entity.Property(w => w.Id).HasDefaultValueSql("gen_random_uuid()");
 			entity.Property(w => w.Currency).HasDefaultValue("VND");
-			entity.Property(w => w.Status).HasDefaultValue(WalletAccountStatus.Active);
+			entity.Property(w => w.Status)
+				.HasDefaultValue(WalletAccountStatus.Active)
+				.HasSentinel(WalletAccountStatus.Active);
 		});
 
 		modelBuilder.Entity<WalletTransaction>(entity =>
