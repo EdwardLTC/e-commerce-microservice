@@ -2,7 +2,10 @@ use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use chrono::Utc;
+use rdkafka::admin::{AdminClient, AdminOptions, NewTopic, TopicReplication};
+use rdkafka::client::DefaultClientContext;
 use rdkafka::config::ClientConfig;
+use rdkafka::error::RDKafkaErrorCode;
 use rdkafka::producer::{FutureProducer, FutureRecord};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder,
@@ -16,9 +19,56 @@ use crate::services::inventory_service;
 
 const MAX_ATTEMPTS: i32 = 10;
 
+pub async fn ensure_produced_topics(cfg: &InventoryRuntimeConfig) -> Result<(), String> {
+    let admin: AdminClient<DefaultClientContext> = ClientConfig::new()
+        .set("bootstrap.servers", &cfg.kafka_brokers)
+        .set("broker.address.family", "v4")
+        .create()
+        .map_err(|e| format!("Failed to create Kafka admin client: {e}"))?;
+
+    let topics = [
+        NewTopic::new(
+            inventory_service::TOPIC_STOCK_REDUCTION_SUCCESS,
+            3,
+            TopicReplication::Fixed(1),
+        ),
+        NewTopic::new(
+            inventory_service::TOPIC_STOCK_REDUCTION_FAIL,
+            3,
+            TopicReplication::Fixed(1),
+        ),
+    ];
+    let options = AdminOptions::new().operation_timeout(Some(Duration::from_secs(10)));
+    let results = admin
+        .create_topics(&topics, &options)
+        .await
+        .map_err(|e| format!("Failed to create Kafka topics: {e}"))?;
+
+    let mut failures = Vec::new();
+    for result in results {
+        match result {
+            Ok(topic) => info!(topic = %topic, "Kafka topic created"),
+            Err((topic, RDKafkaErrorCode::TopicAlreadyExists)) => {
+                info!(topic = %topic, "Kafka topic already exists")
+            }
+            Err((topic, error)) => failures.push(format!("{topic}: {error:?}")),
+        }
+    }
+
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Failed to ensure Kafka topics: {}",
+            failures.join(", ")
+        ))
+    }
+}
+
 pub async fn run_outbox_publisher(db: DatabaseConnection, cfg: InventoryRuntimeConfig) {
     let producer: FutureProducer = match ClientConfig::new()
         .set("bootstrap.servers", &cfg.kafka_brokers)
+        .set("broker.address.family", "v4")
         .set("message.timeout.ms", "10000")
         .set("acks", "all")
         .create()

@@ -20,6 +20,7 @@ pub async fn run_consumer(db: DatabaseConnection, cfg: InventoryRuntimeConfig) {
     let consumer: StreamConsumer = match ClientConfig::new()
         .set("group.id", &cfg.kafka_group_id)
         .set("bootstrap.servers", &cfg.kafka_brokers)
+        .set("broker.address.family", "v4")
         .set("enable.auto.commit", "false")
         .set("auto.offset.reset", "earliest")
         .set("session.timeout.ms", "10000")

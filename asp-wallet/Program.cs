@@ -55,6 +55,9 @@ builder.Services.AddDbContext<WalletDbContext>(options =>
 
 WebApplication app = builder.Build();
 
+KafkaProducerService kafkaProducer = app.Services.GetRequiredService<KafkaProducerService>();
+await kafkaProducer.EnsureTopicsExistAsync();
+
 using (IServiceScope scope = app.Services.CreateScope())
 {
 	WalletDbContext db = scope.ServiceProvider.GetRequiredService<WalletDbContext>();

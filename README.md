@@ -350,7 +350,7 @@ The root Compose file starts the unified `backend-commerce` container alongside 
 docker compose up --build -d
 ```
 
-The root Compose file initializes the service Kafka topics and Cassandra chat keyspace before starting the backend. Kafka broker auto-creation is enabled as a fallback for topics requested by services but not in the startup list. The backend uses the `*.e-commerce-microservice.applecontainer` network aliases for Redis, Kafka, and Cassandra; host Kafka clients use `localhost:9092`. Use `docker compose logs -f` to follow startup and `docker compose down` to stop the stack; Redis and Cassandra data are kept in named volumes.
+The root Compose file starts Kafka, Redis, and Cassandra before the backend but does not wait for them to become ready; health checks are omitted because Apple Container does not support them. Services may log connection retries while dependencies initialize. Kafka broker auto-creation is enabled for topics requested by services. On Apple Container, Compose services use Kafka's internal listener at `kafka.e-commerce-microservice.applecontainer:9092`; host Kafka clients use the external listener at `localhost:9092`. The backend uses the `*.e-commerce-microservice.applecontainer` network aliases for Redis and Cassandra. Use `docker compose logs -f` to follow startup and `docker compose down` to stop the stack; Redis and Cassandra data are kept in named volumes.
 
 ### Run services
 

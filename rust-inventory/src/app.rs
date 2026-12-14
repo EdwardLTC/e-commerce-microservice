@@ -57,6 +57,11 @@ impl Hooks for App {
     async fn after_routes(router: AxumRouter, ctx: &AppContext) -> Result<AxumRouter> {
         let runtime_cfg = InventoryRuntimeConfig::from_env();
 
+        if let Err(error) = outbox_publisher::ensure_produced_topics(&runtime_cfg).await {
+            let message = format!("Failed to ensure Kafka topics at startup: {error}");
+            return Err(loco_rs::Error::string(&message));
+        }
+
         // 1. Spawn Tonic gRPC server
         let grpc_addr: SocketAddr = format!("{}:{}", runtime_cfg.grpc_host, runtime_cfg.grpc_port)
             .parse()
