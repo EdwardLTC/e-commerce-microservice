@@ -55,7 +55,6 @@ func main() {
 	}
 	defer producer.Close()
 
-	dispatcher := worker.NewOutboxDispatcher(orderRepo, producer, cfg.Worker.OutboxInterval, cfg.Worker.OutboxBatch, baseLogger)
 	consumer, err := worker.NewOrderEventConsumer(cfg.Kafka.Broker, cfg.Kafka.ConsumerGroup, cfg.Worker.Topics, usecase, baseLogger)
 	if err != nil {
 		logger.Fatalf("failed to create Kafka consumer: %v", err)
@@ -64,7 +63,12 @@ func main() {
 	workerCtx, cancelWorkers := context.WithCancel(context.Background())
 	defer cancelWorkers()
 
-	go dispatcher.Start(workerCtx)
+	if cfg.Worker.OutboxPollingEnabled {
+		dispatcher := worker.NewOutboxDispatcher(orderRepo, producer, cfg.Worker.OutboxInterval, cfg.Worker.OutboxBatch, baseLogger)
+		go dispatcher.Start(workerCtx)
+	} else {
+		logger.Info("Outbox polling dispatcher disabled (Debezium CDC mode)")
+	}
 	go consumer.Start(workerCtx)
 
 	app := kratos.New(

@@ -10,6 +10,16 @@ pub struct GetProductsRequest {
     pub take: ::core::option::Option<i32>,
 }
 #[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetProductsBySellerRequest {
+    #[prost(message, optional, tag = "1")]
+    pub seller_id: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "2")]
+    pub skip: ::core::option::Option<i32>,
+    #[prost(message, optional, tag = "3")]
+    pub take: ::core::option::Option<i32>,
+}
+#[allow(clippy::all)]
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct GetProductsResponse {
     #[prost(message, repeated, tag = "1")]
@@ -203,6 +213,10 @@ pub struct Product {
     pub rating: f64,
     #[prost(string, repeated, tag = "9")]
     pub media_urls: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(string, tag = "10")]
+    pub seller_id: ::prost::alloc::string::String,
+    #[prost(bool, tag = "11")]
+    pub is_active: bool,
 }
 #[allow(clippy::all)]
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -372,6 +386,35 @@ pub mod product_service_client {
                     GrpcMethod::new(
                         "com.ecommerce.springboot.product.v1.ProductService",
                         "GetProducts",
+                    ),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        pub async fn get_products_by_seller(
+            &mut self,
+            request: impl tonic::IntoRequest<super::GetProductsBySellerRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::GetProductsResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/com.ecommerce.springboot.product.v1.ProductService/GetProductsBySeller",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new(
+                        "com.ecommerce.springboot.product.v1.ProductService",
+                        "GetProductsBySeller",
                     ),
                 );
             self.inner.unary(req, path, codec).await

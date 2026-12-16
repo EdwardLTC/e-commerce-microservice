@@ -86,12 +86,17 @@ impl Hooks for App {
             consumer::run_consumer(consumer_db, consumer_cfg).await;
         });
 
-        // 3. Spawn Kafka Transactional Outbox publisher
-        let outbox_db = ctx.db.clone();
-        let outbox_cfg = runtime_cfg.clone();
-        tokio::spawn(async move {
-            outbox_publisher::run_outbox_publisher(outbox_db, outbox_cfg).await;
-        });
+        // 3. Spawn Kafka Transactional Outbox publisher only when polling fallback is enabled
+        // (by default, Debezium CDC streams inventory.kafka_outbox via PostgreSQL WAL)
+        if runtime_cfg.outbox_polling_enabled {
+            let outbox_db = ctx.db.clone();
+            let outbox_cfg = runtime_cfg.clone();
+            tokio::spawn(async move {
+                outbox_publisher::run_outbox_publisher(outbox_db, outbox_cfg).await;
+            });
+        } else {
+            info!("Outbox polling publisher disabled (Debezium CDC mode)");
+        }
 
         // 4. Spawn stale reservation expiration sweeper
         let sweeper_db = ctx.db.clone();

@@ -8,6 +8,7 @@ namespace asp_wallet.Outbox;
 
 public sealed class OutboxOptions
 {
+	public bool PollingEnabled { get; set; } = false;
 	public int BatchSize { get; set; } = 20;
 	public int PollIntervalSeconds { get; set; } = 2;
 	public int RetryBackoffSeconds { get; set; } = 10;
@@ -66,6 +67,12 @@ public sealed class OutboxDispatcher(
 {
 	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
+		if (!options.Value.PollingEnabled)
+		{
+			logger.LogInformation("Outbox polling dispatcher disabled (Debezium CDC mode)");
+			return;
+		}
+
 		while (!stoppingToken.IsCancellationRequested)
 		{
 			try

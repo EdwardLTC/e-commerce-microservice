@@ -56,6 +56,7 @@ pub async fn get_products(
         .map(|p| {
             serde_json::json!({
                 "id": p.id,
+                "sellerId": p.seller_id,
                 "name": p.name,
                 "description": p.description,
                 "brand": p.brand,
@@ -64,6 +65,50 @@ pub async fn get_products(
                 "totalSaleCount": p.total_sale_count,
                 "rating": p.rating,
                 "mediaUrls": p.media_urls,
+                "isActive": p.is_active,
+            })
+        })
+        .collect();
+
+    Ok((StatusCode::OK, Json(json_products)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/seller/products",
+    tag = "Products",
+    params(GetProductsQuery),
+    responses(
+        (status = 200, description = "List of products owned by the authenticated seller"),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+        (status = 500, description = "Internal server error", body = crate::error::ErrorResponse),
+    ),
+)]
+pub async fn get_seller_products(
+    State(state): State<AppState>,
+    AuthenticatedUser(claims): AuthenticatedUser,
+    Query(query): Query<GetProductsQuery>,
+) -> Result<(StatusCode, Json<Vec<serde_json::Value>>), AppError> {
+    let products = state
+        .product_client
+        .get_products_by_seller(&claims.id, query.skip, query.take)
+        .await?;
+
+    let json_products: Vec<serde_json::Value> = products
+        .iter()
+        .map(|p| {
+            serde_json::json!({
+                "id": p.id,
+                "sellerId": p.seller_id,
+                "name": p.name,
+                "description": p.description,
+                "brand": p.brand,
+                "minPrice": p.min_price,
+                "maxPrice": p.max_price,
+                "totalSaleCount": p.total_sale_count,
+                "rating": p.rating,
+                "mediaUrls": p.media_urls,
+                "isActive": p.is_active,
             })
         })
         .collect();

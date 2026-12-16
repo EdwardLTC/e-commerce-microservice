@@ -45,6 +45,45 @@
     volumes:
       - redis_data:/data
 
+  debezium:
+    image: quay.io/debezium/connect:2.7.3.Final
+    container_name: local-debezium
+    hostname: debezium
+    cpus: 1
+    ports:
+      - "8083:8083"
+    environment:
+      BOOTSTRAP_SERVERS: kafka.e-commerce-microservice.applecontainer:9092
+      GROUP_ID: debezium-connect-cluster
+      CONFIG_STORAGE_TOPIC: debezium_configs
+      OFFSET_STORAGE_TOPIC: debezium_offsets
+      STATUS_STORAGE_TOPIC: debezium_statuses
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KEY_CONVERTER: org.apache.kafka.connect.storage.StringConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.converters.ByteArrayConverter
+      CONNECT_KEY_CONVERTER: org.apache.kafka.connect.storage.StringConverter
+      CONNECT_VALUE_CONVERTER: org.apache.kafka.connect.converters.ByteArrayConverter
+    depends_on:
+      - kafka
+
+  debezium-init:
+    image: curlimages/curl:8.11.1
+    container_name: local-debezium-init
+    environment:
+      DEBEZIUM_URL: http://debezium.e-commerce-microservice.applecontainer:8083
+      POSTGRES_HOST: host.container.internal
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: e_commerce_microservice
+      POSTGRES_USER: edward
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./docker/debezium:/debezium:ro
+    entrypoint: ["/bin/sh", "/debezium/register-connectors.sh"]
+    depends_on:
+      - debezium
+
   backend-commerce:
     image: backend-commerce:latest
     container_name: backend-commerce

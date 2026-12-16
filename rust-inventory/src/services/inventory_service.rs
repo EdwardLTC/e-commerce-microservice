@@ -741,6 +741,7 @@ async fn enqueue_outbox(
         topic: Set(topic.to_string()),
         message_key: Set(message_key.map(str::to_string)),
         payload_base64: Set(BASE64.encode(payload)),
+        payload: Set(Some(payload.to_vec())),
         status: Set(outbox_status::PENDING.to_string()),
         attempts: Set(0),
         error_message: Set(None),

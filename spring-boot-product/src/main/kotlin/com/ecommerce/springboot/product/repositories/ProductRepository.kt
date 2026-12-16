@@ -38,6 +38,7 @@ class ProductRepository(
 
         data class GetProductResponse(
             val id: UUID,
+            val sellerId: String,
             val name: String,
             val description: String?,
             val brand: String?,
@@ -46,6 +47,7 @@ class ProductRepository(
             val maxPrice: BigDecimal,
             val rating: Double,
             val totalSaleCount: Int,
+            val isActive: Boolean,
         )
 
         data class GetProductDetailResponse(
@@ -104,12 +106,14 @@ class ProductRepository(
     fun getProducts(skip: Int = 0, take: Int = 10): List<GetProductResponse> {
         val selectFields = listOf(
             ProductsTable.id,
+            ProductsTable.sellerId,
             ProductsTable.name,
             ProductsTable.description,
             ProductsTable.brand,
             ProductsTable.mediaUrls,
             ProductsTable.averageRating,
             ProductsTable.totalSaleCount,
+            ProductsTable.isActive,
             VariantsTable.price.min(),
             VariantsTable.price.max()
         )
@@ -128,6 +132,7 @@ class ProductRepository(
             .map { row ->
                 GetProductResponse(
                     id = row[ProductsTable.id].value,
+                    sellerId = row[ProductsTable.sellerId],
                     name = row[ProductsTable.name],
                     description = row[ProductsTable.description],
                     brand = row[ProductsTable.brand],
@@ -135,10 +140,53 @@ class ProductRepository(
                     minPrice = row[VariantsTable.price.min()] ?: BigDecimal.ZERO,
                     maxPrice = row[VariantsTable.price.max()] ?: BigDecimal.ZERO,
                     rating = row[ProductsTable.averageRating],
-                    totalSaleCount = row[ProductsTable.totalSaleCount]
+                    totalSaleCount = row[ProductsTable.totalSaleCount],
+                    isActive = row[ProductsTable.isActive]
                 )
             }
+    }
 
+    fun getProductsBySeller(sellerId: String, skip: Int = 0, take: Int = 50): List<GetProductResponse> {
+        val selectFields = listOf(
+            ProductsTable.id,
+            ProductsTable.sellerId,
+            ProductsTable.name,
+            ProductsTable.description,
+            ProductsTable.brand,
+            ProductsTable.mediaUrls,
+            ProductsTable.averageRating,
+            ProductsTable.totalSaleCount,
+            ProductsTable.isActive,
+            VariantsTable.price.min(),
+            VariantsTable.price.max()
+        )
+
+        return ProductsTable.join(
+            otherTable = VariantsTable,
+            joinType = JoinType.LEFT,
+            onColumn = ProductsTable.id,
+            otherColumn = VariantsTable.product,
+        ).select(selectFields)
+            .where { ProductsTable.sellerId eq sellerId }
+            .groupBy(ProductsTable.id)
+            .orderBy(ProductsTable.createdAt to SortOrder.DESC)
+            .limit(take)
+            .offset(skip.toLong())
+            .map { row ->
+                GetProductResponse(
+                    id = row[ProductsTable.id].value,
+                    sellerId = row[ProductsTable.sellerId],
+                    name = row[ProductsTable.name],
+                    description = row[ProductsTable.description],
+                    brand = row[ProductsTable.brand],
+                    mediaUrls = row[ProductsTable.mediaUrls],
+                    minPrice = row[VariantsTable.price.min()] ?: BigDecimal.ZERO,
+                    maxPrice = row[VariantsTable.price.max()] ?: BigDecimal.ZERO,
+                    rating = row[ProductsTable.averageRating],
+                    totalSaleCount = row[ProductsTable.totalSaleCount],
+                    isActive = row[ProductsTable.isActive]
+                )
+            }
     }
 
     fun getProductDetail(productId: UUID): GetProductDetailResponse {

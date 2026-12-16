@@ -9,6 +9,7 @@ pub struct Model {
     pub topic: String,
     pub message_key: Option<String>,
     pub payload_base64: String,
+    pub payload: Option<Vec<u8>>,
     pub status: String,
     pub attempts: i32,
     pub error_message: Option<String>,

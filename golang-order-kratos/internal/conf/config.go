@@ -33,9 +33,10 @@ type Kafka struct {
 }
 
 type Worker struct {
-	OutboxInterval time.Duration
-	OutboxBatch    int
-	Topics         []string
+	OutboxPollingEnabled bool
+	OutboxInterval       time.Duration
+	OutboxBatch          int
+	Topics               []string
 }
 
 func FromEnv() Bootstrap {
@@ -56,9 +57,10 @@ func FromEnv() Bootstrap {
 			ConsumerGroup: getEnv("KAFKA_CONSUMER_GROUP", "order-service-group"),
 		},
 		Worker: Worker{
-			OutboxInterval: getDuration("OUTBOX_INTERVAL", 5*time.Second),
-			OutboxBatch:    getInt("OUTBOX_BATCH", 20),
-			Topics:         getTopics(),
+			OutboxPollingEnabled: getBool("OUTBOX_POLLING_ENABLED", false),
+			OutboxInterval:       getDuration("OUTBOX_INTERVAL", 5*time.Second),
+			OutboxBatch:          getInt("OUTBOX_BATCH", 20),
+			Topics:               getTopics(),
 		},
 	}
 }
@@ -68,6 +70,18 @@ func getEnv(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func getBool(key string, fallback bool) bool {
+	raw := strings.TrimSpace(strings.ToLower(os.Getenv(key)))
+	switch raw {
+	case "1", "true", "yes":
+		return true
+	case "0", "false", "no":
+		return false
+	default:
+		return fallback
+	}
 }
 
 func getInt(key string, fallback int) int {

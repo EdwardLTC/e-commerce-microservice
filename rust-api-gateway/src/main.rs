@@ -12,16 +12,18 @@ mod users;
 mod wallet;
 
 use std::net::SocketAddr;
+use std::time::Instant;
 
 use axum::body::Body;
-use axum::http::{header, Method, Request, StatusCode};
+use axum::http::{header, HeaderName, HeaderValue, Method, Request, StatusCode};
 use axum::middleware::{self as axum_middleware, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Json;
 use axum::Router;
-use tracing::info;
+use tracing::{error, info, warn, Instrument};
 use utoipa::OpenApi;
+use uuid::Uuid;
 
 use crate::config::AppConfig;
 use crate::grpc::inventory_client::InventoryClient;
@@ -84,6 +86,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .merge(products::router())
         .merge(orders::router())
         .merge(inventory::router())
+        .layer(axum_middleware::from_fn(request_tracing_middleware))
         .layer(axum_middleware::from_fn(cors_middleware))
         // Share state
         .with_state(app_state.clone());
@@ -125,6 +128,71 @@ pub async fn health_check() -> (axum::http::StatusCode, Json<serde_json::Value>)
     )
 }
 
+async fn request_tracing_middleware(req: Request<Body>, next: Next) -> Response {
+    let request_id = req
+        .headers()
+        .get("x-request-id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string)
+        .unwrap_or_else(|| Uuid::new_v4().to_string());
+
+    let method = req.method().clone();
+    let path = req
+        .uri()
+        .path_and_query()
+        .map(|pq| pq.as_str().to_string())
+        .unwrap_or_else(|| req.uri().path().to_string());
+
+    let start = Instant::now();
+    let span = tracing::info_span!(
+        "http_request",
+        request_id = %request_id,
+        method = %method,
+        path = %path
+    );
+
+    let mut response = next.run(req).instrument(span).await;
+    let latency_ms = start.elapsed().as_millis();
+    let status = response.status();
+
+    if status.is_server_error() {
+        error!(
+            request_id = %request_id,
+            method = %method,
+            path = %path,
+            status = status.as_u16(),
+            latency_ms = latency_ms,
+            "HTTP request completed with server error"
+        );
+    } else if status.is_client_error() {
+        warn!(
+            request_id = %request_id,
+            method = %method,
+            path = %path,
+            status = status.as_u16(),
+            latency_ms = latency_ms,
+            "HTTP request completed with client error"
+        );
+    } else {
+        info!(
+            request_id = %request_id,
+            method = %method,
+            path = %path,
+            status = status.as_u16(),
+            latency_ms = latency_ms,
+            "HTTP request completed"
+        );
+    }
+
+    if let Ok(val) = HeaderValue::from_str(&request_id) {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static("x-request-id"), val);
+    }
+
+    response
+}
+
 async fn cors_middleware(req: Request<Body>, next: Next) -> Response {
     let mut response = if req.method() == Method::OPTIONS {
         StatusCode::NO_CONTENT.into_response()
@@ -140,7 +208,11 @@ async fn cors_middleware(req: Request<Body>, next: Next) -> Response {
     );
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
-        "Authorization, Content-Type".parse().unwrap(),
+        "Authorization, Content-Type, X-Request-Id".parse().unwrap(),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_EXPOSE_HEADERS,
+        "X-Request-Id".parse().unwrap(),
     );
     response
 }

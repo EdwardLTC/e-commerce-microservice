@@ -36,9 +36,10 @@ macro_rules! grpc_call_with_retry {
             Err(__status) => {
                 if matches!(__status.code(), tonic::Code::Unavailable) {
                     ::tracing::warn!(
-                        "{} service call failed, attempting re-connection: {}",
-                        $service_name,
-                        __status
+                        service = $service_name,
+                        grpc_code = ?__status.code(),
+                        details = %__status.message(),
+                        "Downstream gRPC service unavailable, attempting reconnect and retry"
                     );
 
                     $reconnect_stmt
@@ -46,11 +47,31 @@ macro_rules! grpc_call_with_retry {
                     match $call_expr {
                         Ok(__resp) => Ok(__resp),
                         Err(__e) => {
-                            Err($crate::error::AppError::from(__e))
+                            let source = std::error::Error::source(&__e)
+                                .map(|s| s.to_string())
+                                .unwrap_or_default();
+                            ::tracing::error!(
+                                service = $service_name,
+                                grpc_code = ?__e.code(),
+                                details = %__e.message(),
+                                source = %source,
+                                "Downstream gRPC call failed after reconnect"
+                            );
+                            Err($crate::error::AppError::from_grpc($service_name, __e))
                         }
                     }
                 } else {
-                    Err($crate::error::AppError::from(__status))
+                    let source = std::error::Error::source(&__status)
+                        .map(|s| s.to_string())
+                        .unwrap_or_default();
+                    ::tracing::error!(
+                        service = $service_name,
+                        grpc_code = ?__status.code(),
+                        details = %__status.message(),
+                        source = %source,
+                        "Downstream gRPC call failed"
+                    );
+                    Err($crate::error::AppError::from_grpc($service_name, __status))
                 }
             }
         }

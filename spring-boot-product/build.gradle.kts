@@ -51,9 +51,9 @@ dependencies {
 
     // --- gRPC + Protobuf ---
     implementation("io.grpc:grpc-kotlin-stub:1.4.1")
-    implementation("io.grpc:grpc-protobuf:1.64.0")
-    implementation("io.grpc:grpc-stub:1.64.0")
-    implementation("io.grpc:grpc-netty-shaded:1.75.0")
+    implementation("io.grpc:grpc-protobuf:1.70.0")
+    implementation("io.grpc:grpc-stub:1.70.0")
+    implementation("io.grpc:grpc-netty-shaded:1.70.0")
     implementation("net.devh:grpc-spring-boot-starter:2.15.0.RELEASE")
     implementation("com.google.protobuf:protobuf-kotlin:4.28.2")
     implementation("com.google.protobuf:protobuf-java-util:3.25.3")

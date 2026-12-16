@@ -11,6 +11,7 @@ import "google/protobuf/wrappers.proto";
 // ==========================
 service ProductService {
   rpc GetProducts(GetProductsRequest) returns (GetProductsResponse);
+  rpc GetProductsBySeller(GetProductsBySellerRequest) returns (GetProductsResponse);
   rpc GetProductDetail(GetProductDetailRequest) returns (GetProductDetailResponse);
   rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
 }
@@ -33,6 +34,12 @@ service VariantService {
 message GetProductsRequest {
   google.protobuf.Int32Value skip = 1;
   google.protobuf.Int32Value take = 2;
+}
+
+message GetProductsBySellerRequest {
+  google.protobuf.StringValue sellerId = 1;
+  google.protobuf.Int32Value skip = 2;
+  google.protobuf.Int32Value take = 3;
 }
 
 message GetProductsResponse {
@@ -156,6 +163,8 @@ message Product {
   int32 totalSaleCount = 7;
   double rating = 8;
   repeated string mediaUrls = 9;
+  string sellerId = 10;
+  bool isActive = 11;
 }
 
 message OptionType {

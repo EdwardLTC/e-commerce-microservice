@@ -2,6 +2,7 @@ package com.ecommerce.springboot.product.services
 
 import com.ecommerce.springboot.product.dto.CreateProductDto
 import com.ecommerce.springboot.product.dto.GetProductDetailDto
+import com.ecommerce.springboot.product.dto.GetProductsBySellerDto
 import com.ecommerce.springboot.product.dto.GetProductsDto
 import com.ecommerce.springboot.product.helpers.safeValidatedCall
 import com.ecommerce.springboot.product.repositories.ProductRepository
@@ -18,6 +19,7 @@ final class ProductService(private val productRepository: ProductRepository) : P
                     productRepository.getProducts(dto.skip, dto.take).map { product ->
                         Product.newBuilder()
                             .setId(product.id.toString())
+                            .setSellerId(product.sellerId)
                             .setName(product.name)
                             .setDescription(product.description ?: "")
                             .setBrand(product.brand ?: "")
@@ -26,11 +28,35 @@ final class ProductService(private val productRepository: ProductRepository) : P
                             .setRating(product.rating)
                             .addAllMediaUrls(product.mediaUrls)
                             .setTotalSaleCount(product.totalSaleCount)
+                            .setIsActive(product.isActive)
                             .build()
                     }
                 )
                 .build()
 
+        }
+
+    override suspend fun getProductsBySeller(request: GetProductsBySellerRequest): GetProductsResponse =
+        safeValidatedCall(request, GetProductsBySellerDto) { dto ->
+            return@safeValidatedCall GetProductsResponse.newBuilder()
+                .addAllProducts(
+                    productRepository.getProductsBySeller(dto.sellerId, dto.skip, dto.take).map { product ->
+                        Product.newBuilder()
+                            .setId(product.id.toString())
+                            .setSellerId(product.sellerId)
+                            .setName(product.name)
+                            .setDescription(product.description ?: "")
+                            .setBrand(product.brand ?: "")
+                            .setMinPrice(product.minPrice.toDouble())
+                            .setMaxPrice(product.maxPrice.toDouble())
+                            .setRating(product.rating)
+                            .addAllMediaUrls(product.mediaUrls)
+                            .setTotalSaleCount(product.totalSaleCount)
+                            .setIsActive(product.isActive)
+                            .build()
+                    }
+                )
+                .build()
         }
 
     override suspend fun createProduct(request: CreateProductRequest): CreateProductResponse =

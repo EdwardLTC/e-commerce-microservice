@@ -106,6 +106,27 @@ impl ProductsClient {
         .map(|resp| resp.into_inner().products)
     }
 
+    pub async fn get_products_by_seller(
+        &self,
+        seller_id: &str,
+        skip: i32,
+        take: i32,
+    ) -> Result<Vec<product::Product>, AppError> {
+        let request = product::GetProductsBySellerRequest {
+            seller_id: Some(seller_id.to_string()),
+            skip: Some(skip),
+            take: Some(take),
+        };
+
+        grpc_call_with_retry!({
+            let mut clients = self.get_clients().await?,
+            clients.product_client.get_products_by_seller(tonic::Request::new(request.clone())).await,
+            clients = self.connect().await?,
+            "Product"
+        })
+        .map(|resp| resp.into_inner().products)
+    }
+
     pub async fn get_product_detail(
         &self,
         id: &str,

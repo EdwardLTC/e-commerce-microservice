@@ -306,42 +306,43 @@ sequenceDiagram
 
 ---
 
-## Transactional Outbox Pattern
+## Transactional Outbox Pattern (Debezium CDC + PostgreSQL WAL)
 
 Directly writing to a database and publishing to Kafka in application code introduces dual-write hazards: if Kafka fails or the network drops after the database commit, the event is lost; conversely, publishing before commit risks phantom events if the transaction aborts.
 
-The Order, Inventory, and Wallet services use an outbox to reduce the risk of losing events between a local database commit and Kafka publication:
-1. **Local atomic commit:** A service records its business change and outgoing event in its local database transaction.
-2. **Asynchronous dispatch:** A background worker publishes pending events to Kafka and marks them as processed after broker acknowledgment.
+The Order, Inventory, and Wallet services use an outbox paired with **Debezium Change Data Capture (CDC)** over **PostgreSQL Write-Ahead Log (WAL)** to eliminate polling latency across multi-step Saga hops:
+1. **Local atomic commit:** A service records its business change and outgoing Avro-encoded event in its local database transaction (`orders.outbox_events`, `inventory.kafka_outbox`, `wallets.outbox_messages`).
+2. **WAL streaming (`pgoutput`):** Debezium Connect (`debezium` in `compose.yaml`) reads committed `INSERT` records directly from PostgreSQL logical replication slots (`wal_level = logical`).
+3. **Outbox Event Router:** Debezium's `io.debezium.transforms.outbox.EventRouter` SMT routes each outbox row directly to its target Kafka topic (`order.created`, `order.placed`, `stock.reduction.success`, `stock.reduction.fail`, `payment.success`, `payment.fail`) with `StringConverter` keys and `ByteArrayConverter` raw Avro binary payloads.
 
-This supports at-least-once delivery, not exactly-once processing: a published event can be redelivered if the dispatcher fails before recording the acknowledgment. Retry and idempotency behavior is service-specific.
+> **PostgreSQL prerequisite:** Enable logical replication on the host PostgreSQL instance before starting Debezium Connect by running [`docker/postgres/init-debezium-wal.sql`](docker/postgres/init-debezium-wal.sql) and restarting PostgreSQL.
 
 ```mermaid
 flowchart LR
     subgraph ServiceTransaction ["Local DB Transaction"]
         BizOp["Insert / Update Business Record"]
-        OutboxInsert["Insert Pending Outbox Event"]
+        OutboxInsert["Insert Outbox Row (BYTEA Avro)"]
     end
 
-    subgraph OutboxWorker ["Background Dispatcher"]
-        Poll["Poll Pending Outbox Events"]
-        Publish["Publish Event to Kafka"]
-        Ack["Mark Outbox Event as Processed"]
+    subgraph CDC ["Debezium CDC + PostgreSQL WAL"]
+        WAL["PostgreSQL WAL (wal_level=logical)"]
+        Debezium["Debezium Connect + EventRouter"]
+        Kafka["Target Kafka Topics"]
     end
 
     BizOp --- OutboxInsert
-    OutboxInsert --> Poll
-    Poll --> Publish
-    Publish --> Ack
+    OutboxInsert --> WAL
+    WAL --> Debezium
+    Debezium --> Kafka
 ```
 
 ### Implementation Matrix
 
-| Service | Codebase | Dispatcher Implementation |
-| :--- | :--- | :--- |
-| **Order Service** | `golang-order-kratos` | Go background dispatcher |
-| **Inventory Service** | `rust-inventory` | Rust/Tokio background outbox publisher |
-| **Wallet Service** | `asp-wallet` | ASP.NET background service |
+| Service | Outbox Table | CDC Connector | Polling Fallback Flag |
+| :--- | :--- | :--- | :--- |
+| **Order Service** (`golang-order-kratos`) | `orders.outbox_events` | [`orders-outbox-connector.json`](docker/debezium/orders-outbox-connector.json) | `OUTBOX_POLLING_ENABLED=false` |
+| **Inventory Service** (`rust-inventory`) | `inventory.kafka_outbox` | [`inventory-outbox-connector.json`](docker/debezium/inventory-outbox-connector.json) | `OUTBOX_POLLING_ENABLED=false` |
+| **Wallet Service** (`asp-wallet`) | `wallets.outbox_messages` | [`wallets-outbox-connector.json`](docker/debezium/wallets-outbox-connector.json) | `Outbox__PollingEnabled=false` |
 
 ---
 

@@ -6,6 +6,7 @@ pub struct InventoryRuntimeConfig {
     pub grpc_port: u16,
     pub kafka_brokers: String,
     pub kafka_group_id: String,
+    pub outbox_polling_enabled: bool,
     pub outbox_poll_interval_ms: u64,
     pub outbox_batch_size: i64,
     pub reservation_ttl_minutes: i64,
@@ -24,6 +25,10 @@ impl InventoryRuntimeConfig {
                 .unwrap_or_else(|_| "127.0.0.1:9092".to_string()),
             kafka_group_id: env::var("KAFKA_GROUP_ID")
                 .unwrap_or_else(|_| "inventory-consumer-group".to_string()),
+            outbox_polling_enabled: env::var("OUTBOX_POLLING_ENABLED")
+                .ok()
+                .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+                .unwrap_or(false),
             outbox_poll_interval_ms: env::var("OUTBOX_POLL_INTERVAL_MS")
                 .ok()
                 .and_then(|v| v.parse().ok())

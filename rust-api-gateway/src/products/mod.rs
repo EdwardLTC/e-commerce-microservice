@@ -8,6 +8,7 @@ use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/seller/products", get(routes::get_seller_products))
         .route(
             "/products",
             get(routes::get_products).post(routes::create_product),

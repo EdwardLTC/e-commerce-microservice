@@ -46,7 +46,15 @@ pub enum AppError {
     Unauthorized(String),
     Internal(String),
     ServiceUnavailable(String),
-    GrpcError { code: u32, details: String },
+    GrpcError {
+        code: u32,
+        details: String,
+    },
+    Downstream {
+        service: &'static str,
+        code: u32,
+        details: String,
+    },
 }
 
 impl fmt::Display for AppError {
@@ -58,11 +66,28 @@ impl fmt::Display for AppError {
             AppError::GrpcError { code, details } => {
                 write!(f, "gRPC Error (code {}): {}", code, details)
             }
+            AppError::Downstream {
+                service,
+                code,
+                details,
+            } => {
+                write!(f, "{} Service gRPC Error (code {}): {}", service, code, details)
+            }
         }
     }
 }
 
 impl std::error::Error for AppError {}
+
+impl AppError {
+    pub fn from_grpc(service: &'static str, status: TonicStatus) -> Self {
+        Self::Downstream {
+            service,
+            code: status.code() as u32,
+            details: status.message().to_string(),
+        }
+    }
+}
 
 impl From<TonicStatus> for AppError {
     fn from(status: TonicStatus) -> Self {
@@ -83,12 +108,22 @@ impl From<TonicStatus> for AppError {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> axum::response::Response {
-        let (status, message, cause) = match &self {
-            AppError::Unauthorized(msg) => (StatusCode::UNAUTHORIZED, msg.clone(), None),
-            AppError::Internal(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg.clone(), None),
-            AppError::ServiceUnavailable(msg) => {
-                (StatusCode::SERVICE_UNAVAILABLE, msg.clone(), None)
+        let (status, service, message, cause) = match &self {
+            AppError::Unauthorized(msg) => {
+                (StatusCode::UNAUTHORIZED, "api-gateway", msg.clone(), None)
             }
+            AppError::Internal(msg) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "api-gateway",
+                msg.clone(),
+                None,
+            ),
+            AppError::ServiceUnavailable(msg) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "downstream",
+                msg.clone(),
+                None,
+            ),
             AppError::GrpcError { code, details } => {
                 let status = grpc_code_to_http(*code);
                 let message = http_500_message(status)
@@ -96,11 +131,48 @@ impl IntoResponse for AppError {
                     .unwrap_or_else(|| details.clone());
                 (
                     status,
+                    "grpc",
                     message,
                     Some(serde_json::json!({"code": code, "details": details})),
                 )
             }
+            AppError::Downstream {
+                service,
+                code,
+                details,
+            } => {
+                let status = grpc_code_to_http(*code);
+                let message = http_500_message(status)
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| details.clone());
+                (
+                    status,
+                    *service,
+                    message,
+                    Some(serde_json::json!({
+                        "service": service,
+                        "code": code,
+                        "details": details,
+                    })),
+                )
+            }
         };
+
+        if status.is_server_error() {
+            ::tracing::error!(
+                http_status = status.as_u16(),
+                service = service,
+                error = %self,
+                "Gateway request failed with server error"
+            );
+        } else {
+            ::tracing::warn!(
+                http_status = status.as_u16(),
+                service = service,
+                error = %self,
+                "Gateway request rejected with client error"
+            );
+        }
 
         let error_response = if let Some(cause) = cause {
             ErrorResponse::with_cause(status, message, cause)
