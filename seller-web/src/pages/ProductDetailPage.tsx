@@ -186,8 +186,20 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </div>
 
             {detail.variants.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
-                Sản phẩm chưa có biến thể nào.
+              <div className="p-8 text-center">
+                <p className="text-sm text-slate-500">
+                  Sản phẩm này đang ở trạng thái <strong>Bản nháp</strong> (chưa có biến thể nào).
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNavigate({ name: 'create-product', draftProductId: detail.id })
+                  }
+                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Plus className="h-4 w-4" />
+                  Tiếp tục thiết lập phân loại & biến thể
+                </button>
               </div>
             ) : (
               <div className="overflow-x-auto">

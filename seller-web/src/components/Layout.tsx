@@ -15,7 +15,7 @@ import type { UserProfile } from '../types';
 export type NavRoute =
   | { name: 'dashboard' }
   | { name: 'products' }
-  | { name: 'create-product' }
+  | { name: 'create-product'; draftProductId?: string }
   | { name: 'product-detail'; productId: string }
   | { name: 'wallet' };
 

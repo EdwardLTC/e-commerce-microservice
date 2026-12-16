@@ -23,6 +23,9 @@
       KAFKA_NUM_PARTITIONS: 3
     volumes:
       - kafka_data:/var/lib/kafka/data
+      - ./docker/init-kafka.sh:/opt/init-kafka.sh:ro
+      - ./docker/start-kafka.sh:/opt/start-kafka.sh:ro
+    entrypoint: /opt/start-kafka.sh
 
   cassandra:
     image: cassandra:latest
@@ -33,6 +36,10 @@
       - "9042:9042"
     volumes:
       - cassandra_data:/var/lib/cassandra
+      - ./docker/init-cassandra.sh:/opt/init-cassandra.sh:ro
+      - ./docker/cassandra/init-chat.cql:/opt/init-chat.cql:ro
+      - ./docker/start-cassandra.sh:/opt/start-cassandra.sh:ro
+    entrypoint: /opt/start-cassandra.sh
 
   redis:
     image: redis:latest
@@ -80,33 +87,33 @@
       POSTGRES_PASSWORD: postgres
     volumes:
       - ./docker/debezium:/debezium:ro
-    entrypoint: ["/bin/sh", "/debezium/register-connectors.sh"]
+    entrypoint: /debezium/register-connectors.sh
     depends_on:
       - debezium
 
-  backend-commerce:
-    image: backend-commerce:latest
-    container_name: backend-commerce
-    cpus: 4
-    mem_limit: 8g
-    environment:
-      - POSTGRES_HOST=host.container.internal
-      - POSTGRES_PORT=5432
-      - POSTGRES_DB=e_commerce_microservice
-      - POSTGRES_USER=edward
-      - POSTGRES_PASSWORD=postgres
-      - REDIS_CONNECTION=redis://redis.e-commerce-microservice.applecontainer:6379
-      - KAFKA_BROKERS=kafka.e-commerce-microservice.applecontainer:9092
-      - CASSANDRA_CONTACT_POINTS=cassandra.e-commerce-microservice.applecontainer:9042
-      - CASSANDRA_KEYSPACE=chat
-
-    ports:
-      - "3000:3000"
-      - "4001:4001"
-    depends_on:
-      - kafka
-      - cassandra
-      - redis
+#  backend-commerce:
+#    image: backend-commerce:latest
+#    container_name: backend-commerce
+#    cpus: 4
+#    mem_limit: 8g
+#    environment:
+#      - POSTGRES_HOST=host.container.internal
+#      - POSTGRES_PORT=5432
+#      - POSTGRES_DB=e_commerce_microservice
+#      - POSTGRES_USER=edward
+#      - POSTGRES_PASSWORD=postgres
+#      - REDIS_CONNECTION=redis://redis.e-commerce-microservice.applecontainer:6379
+#      - KAFKA_BROKERS=kafka.e-commerce-microservice.applecontainer:9092
+#      - CASSANDRA_CONTACT_POINTS=cassandra.e-commerce-microservice.applecontainer:9042
+#      - CASSANDRA_KEYSPACE=chat
+#
+#    ports:
+#      - "3000:3000"
+#      - "4001:4001"
+#    depends_on:
+#      - kafka
+#      - cassandra
+#      - redis
 
 volumes:
   kafka_data:

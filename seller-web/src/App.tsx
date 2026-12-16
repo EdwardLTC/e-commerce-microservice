@@ -60,7 +60,12 @@ export function App() {
     <Layout user={user} route={route} onNavigate={setRoute} onLogout={handleLogout}>
       {route.name === 'dashboard' && <DashboardPage onNavigate={setRoute} />}
       {route.name === 'products' && <ProductsPage onNavigate={setRoute} />}
-      {route.name === 'create-product' && <CreateProductWizard onNavigate={setRoute} />}
+      {route.name === 'create-product' && (
+        <CreateProductWizard
+          draftProductId={route.draftProductId}
+          onNavigate={setRoute}
+        />
+      )}
       {route.name === 'product-detail' && (
         <ProductDetailPage productId={route.productId} onNavigate={setRoute} />
       )}
