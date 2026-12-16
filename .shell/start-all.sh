@@ -10,7 +10,7 @@ source "$SCRIPT_DIR/common.sh"
 require_command nohup
 require_command bash
 require_command dotnet
-require_command npm
+require_command cargo
 
 GO_CMD="$(find_go_bin || true)"
 if [ -z "$GO_CMD" ]; then
@@ -32,6 +32,7 @@ else
 fi
 
 start_background "user-service" "$ROOT_DIR/asp-user" dotnet run
+start_background "wallet-service" "$ROOT_DIR/asp-wallet" dotnet run
 start_background "order-service" "$ROOT_DIR/golang-order-kratos" env KAFKA_BROKER="127.0.0.1:9092" "$GO_CMD" run ./cmd/order
 
 if [ -n "$JAVA_HOME_19" ]; then
@@ -40,18 +41,24 @@ else
   start_background "product-service" "$ROOT_DIR/spring-boot-product" "$GRADLE_CMD" bootRun --no-daemon
 fi
 
+start_background "inventory-service" "$ROOT_DIR/rust-inventory" cargo run -- start
+start_background "api-gateway" "$ROOT_DIR/rust-api-gateway" cargo run
+
 cat <<EOF
 All backend services were started in the background.
 
 Logs:
   $LOG_DIR/user-service.log
+  $LOG_DIR/wallet-service.log
   $LOG_DIR/order-service.log
   $LOG_DIR/product-service.log
+  $LOG_DIR/inventory-service.log
+  $LOG_DIR/api-gateway.log
 
 PIDs:
   $PID_DIR
 
 Note:
-  PostgreSQL are not started by this script.
-  Make sure they are already available on the localhost ports expected by each service.
+  This script does not start PostgreSQL, Kafka, Redis, or Cassandra.
+  Make sure the required dependencies are available at the addresses expected by each service.
 EOF
